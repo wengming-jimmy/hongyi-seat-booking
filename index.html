@@ -1,0 +1,1546 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>電訪區席次登記系統</title>
+<script src="config.js"></script>
+<style>
+  :root{
+    --red-dark:#7a0c0c; --red:#b91c1c; --red-bright:#dc2626;
+    --gold:#d4a017; --gold-light:#f5d67b; --cream:#fff8ec; --paper:#fffdf7;
+    --ink:#3b2f2f; --muted:#8a7a72; --line:#ecd9c8;
+    --green:#15803d; --green-bg:#dcfce7; --gray-bg:#f1e9e2;
+    --mine:#b91c1c; --booked:#d6c7bd; --radius:14px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  body{
+    margin:0; color:var(--ink);
+    font-family:"PingFang TC","Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif;
+    background:
+      radial-gradient(circle at 10% 0%, rgba(212,160,23,.18), transparent 40%),
+      radial-gradient(circle at 90% 0%, rgba(185,28,28,.14), transparent 40%),
+      var(--cream);
+    min-height:100vh;
+  }
+  header{
+    background:linear-gradient(135deg,var(--red-dark),var(--red) 55%,var(--red-bright));
+    color:#fff; padding:18px 16px 14px; text-align:center; position:relative;
+    border-bottom:4px solid var(--gold);
+    box-shadow:0 4px 16px rgba(122,12,12,.35);
+  }
+  header .lantern{
+    position:absolute; top:10px; width:34px; height:34px; border-radius:50%;
+    background:radial-gradient(circle at 35% 35%,#ff8a5c,var(--red-bright) 60%,var(--red-dark));
+    color:var(--gold-light); font-weight:700; display:flex; align-items:center; justify-content:center;
+    border:2px solid var(--gold); font-size:15px;
+  }
+  header .lantern.l{left:14px;} header .lantern.r{right:14px;}
+  header h1{margin:0; font-size:22px; letter-spacing:2px;}
+  header p{margin:4px 0 0; font-size:13px; color:var(--gold-light); letter-spacing:1px;}
+  main{max-width:960px; margin:0 auto; padding:16px 12px 48px;}
+  .card{
+    background:var(--paper); border:1px solid var(--line); border-radius:var(--radius);
+    padding:16px; margin-bottom:14px; box-shadow:0 2px 10px rgba(122,12,12,.06);
+  }
+  .card h2{margin:0 0 12px; font-size:17px; color:var(--red-dark);}
+  .card h3{margin:14px 0 8px; font-size:15px; color:var(--red-dark);}
+  label{display:block; font-size:13px; color:var(--muted); margin:10px 0 4px;}
+  input,select,textarea{
+    width:100%; padding:11px 12px; font-size:16px; border:1.5px solid var(--line);
+    border-radius:10px; background:#fff; color:var(--ink); font-family:inherit;
+  }
+  input:focus,select:focus,textarea:focus{outline:none; border-color:var(--gold);}
+  textarea{min-height:90px; resize:vertical;}
+  .row{display:flex; gap:10px; flex-wrap:wrap;}
+  .row>*{flex:1 1 140px;}
+  .btn{
+    display:inline-block; border:none; cursor:pointer; font-family:inherit;
+    background:linear-gradient(135deg,var(--red),var(--red-dark)); color:#fff;
+    padding:12px 20px; font-size:16px; font-weight:700; border-radius:999px;
+    box-shadow:0 3px 10px rgba(185,28,28,.35); letter-spacing:1px;
+  }
+  .btn:active{transform:translateY(1px);}
+  .btn.block{width:100%; margin-top:16px;}
+  .btn.gold{background:linear-gradient(135deg,var(--gold),#b8860b); color:#3b2a00;}
+  .btn.ghost{background:#fff; color:var(--red); border:1.5px solid var(--red); box-shadow:none;}
+  .btn.small{padding:7px 14px; font-size:14px;}
+  .btn:disabled{opacity:.45; cursor:not-allowed;}
+  .tabs{display:flex; gap:8px; overflow-x:auto; padding:4px 2px 10px; scrollbar-width:none;}
+  .tabs::-webkit-scrollbar{display:none;}
+  .tab{
+    flex:0 0 auto; padding:9px 16px; border-radius:999px; cursor:pointer; font-size:15px;
+    background:#fff; border:1.5px solid var(--line); color:var(--muted); font-weight:600;
+  }
+  .tab.active{background:var(--red); color:#fff; border-color:var(--red);}
+  .login-tabs{display:flex; background:var(--gray-bg); border-radius:999px; padding:4px; margin-bottom:6px;}
+  .login-tabs button{
+    flex:1; border:none; background:transparent; padding:10px; font-size:16px; font-weight:700;
+    border-radius:999px; cursor:pointer; color:var(--muted); font-family:inherit;
+  }
+  .login-tabs button.active{background:var(--red); color:#fff;}
+  .announcement{
+    background:linear-gradient(135deg,#fff3d6,#ffe9b8); border:1.5px solid var(--gold);
+    border-radius:var(--radius); padding:12px 16px; margin-bottom:14px; white-space:pre-wrap;
+    font-size:15px; line-height:1.6;
+  }
+  .announcement b{color:var(--red-dark);}
+  .userbar{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;}
+  .userbar .who{font-size:15px;} .userbar .who b{color:var(--red-dark);}
+  .badge{display:inline-block; padding:2px 10px; border-radius:999px; font-size:12px; font-weight:700;}
+  .badge.red{background:#fee2e2; color:var(--red-dark);}
+  .badge.gold{background:#fef3c7; color:#92400e;}
+  .badge.green{background:var(--green-bg); color:var(--green);}
+  .badge.gray{background:var(--gray-bg); color:var(--muted);}
+  /* 月曆 */
+  .cal-head{display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;}
+  .cal-head .title{font-size:17px; font-weight:700; color:var(--red-dark);}
+  .cal-head button{
+    border:1.5px solid var(--line); background:#fff; border-radius:10px; width:38px; height:38px;
+    font-size:17px; cursor:pointer; color:var(--red);
+  }
+  .cal-grid{display:grid; grid-template-columns:repeat(7,1fr); gap:5px;}
+  .cal-dow{text-align:center; font-size:12px; color:var(--muted); padding:4px 0;}
+  .cal-day{
+    min-height:56px; border:1.5px solid var(--line); border-radius:10px; padding:5px 4px;
+    text-align:center; background:#fff; cursor:pointer; position:relative;
+  }
+  .cal-day .d{font-size:16px; font-weight:700;}
+  .cal-day .info{font-size:11px; line-height:1.35; color:var(--green); font-weight:600;}
+  .cal-day.empty{border:none; background:transparent; cursor:default;}
+  .cal-day.past{opacity:.4;}
+  .cal-day.today{border-color:var(--gold); box-shadow:inset 0 0 0 1.5px var(--gold);}
+  .cal-day.selected{background:var(--red); color:#fff; border-color:var(--red);}
+  .cal-day.selected .info{color:var(--gold-light);}
+  .cal-day.full .info{color:var(--red-bright);}
+  /* 班別 */
+  .shift-btns{display:flex; gap:8px; margin:12px 0 4px;}
+  .shift-btn{
+    flex:1; padding:10px 4px; border-radius:12px; border:1.5px solid var(--line); background:#fff;
+    cursor:pointer; text-align:center; font-family:inherit;
+  }
+  .shift-btn .name{font-size:17px; font-weight:700; color:var(--red-dark);}
+  .shift-btn .sub{font-size:12px; color:var(--muted); margin-top:2px; line-height:1.4;}
+  .shift-btn.active{background:linear-gradient(135deg,var(--red),var(--red-dark)); border-color:var(--red-dark);}
+  .shift-btn.active .name{color:#fff;} .shift-btn.active .sub{color:var(--gold-light);}
+  /* 席次圖 */
+  .legend{display:flex; gap:14px; flex-wrap:wrap; font-size:13px; color:var(--muted); margin:10px 0;}
+  .legend span{display:inline-flex; align-items:center; gap:5px;}
+  .dot{width:14px; height:14px; border-radius:4px; display:inline-block; border:1px solid rgba(0,0,0,.12);}
+  .zone{margin-top:14px;}
+  .zone-head{display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;}
+  .zone-head .zname{font-weight:700; color:var(--red-dark); font-size:15px;}
+  .seat-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(64px,1fr)); gap:8px;}
+  .seat{
+    padding:12px 2px; text-align:center; border-radius:12px; font-weight:700; font-size:16px;
+    border:1.5px solid var(--line); background:#fff; cursor:pointer; font-family:inherit; color:var(--ink);
+  }
+  .seat .who{display:block; font-size:11px; font-weight:600; margin-top:2px; color:var(--muted);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .seat.available{background:var(--green-bg); border-color:#86efac; color:var(--green);}
+  .seat.booked{background:var(--gray-bg); color:#a08b7d; cursor:not-allowed;}
+  .seat.mine{background:linear-gradient(135deg,var(--red),var(--red-dark)); color:#fff; border-color:var(--gold);}
+  .seat.mine .who{color:var(--gold-light);}
+  .seat.closed,.seat.disabled{background:#faf5ef; color:#cbb9aa; cursor:not-allowed; border-style:dashed;}
+  .seat.picked{outline:3px solid var(--gold); outline-offset:1px;}
+  .seat.check{position:relative;}
+  .seat.check.on{background:linear-gradient(135deg,var(--gold-light),var(--gold)); border-color:var(--gold); color:#3b2a00;}
+  .seat.check.booked-seat{box-shadow:inset 0 0 0 2px var(--red-bright);}
+  /* 表格 */
+  .table-wrap{overflow-x:auto; -webkit-overflow-scrolling:touch;}
+  table{width:100%; border-collapse:collapse; font-size:14px; min-width:520px;}
+  th,td{padding:9px 8px; border-bottom:1px solid var(--line); text-align:left; white-space:nowrap;}
+  th{color:var(--red-dark); background:#fdf1e3;}
+  /* 儀表板 */
+  .dash-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:10px;}
+  .dash-day{border:1.5px solid var(--line); border-radius:12px; padding:12px; background:#fff;}
+  .dash-day .date{font-weight:700; color:var(--red-dark); margin-bottom:8px;}
+  .dash-shift{display:flex; justify-content:space-between; font-size:14px; padding:4px 0;
+    border-top:1px dashed var(--line);}
+  .dash-shift .remain{font-weight:700; color:var(--green);}
+  .dash-shift .remain.zero{color:var(--red-bright);}
+  /* 我的登記 */
+  .booking-item{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    border:1.5px solid var(--line); border-radius:12px; padding:12px; margin-bottom:10px; background:#fff;
+  }
+  .booking-item.past{opacity:.55;}
+  .booking-item .main{font-size:16px; font-weight:700;}
+  .booking-item .sub{font-size:13px; color:var(--muted); margin-top:3px;}
+  .booking-item .actions{display:flex; gap:6px; flex:0 0 auto;}
+  .hint{font-size:13px; color:var(--muted); line-height:1.6;}
+  .error-box{
+    background:#fee2e2; border:1.5px solid #fca5a5; color:#991b1b; border-radius:12px;
+    padding:12px 14px; margin:12px 0; font-size:15px; display:none;
+  }
+  .success-box{
+    background:var(--green-bg); border:1.5px solid #86efac; color:#166534; border-radius:12px;
+    padding:12px 14px; margin:12px 0; font-size:15px; display:none;
+  }
+  .empty-state{text-align:center; color:var(--muted); padding:28px 10px; font-size:15px;}
+  /* 載入中 */
+  #loading{
+    position:fixed; inset:0; background:rgba(59,20,20,.45); display:none;
+    align-items:center; justify-content:center; z-index:99;
+  }
+  #loading .box{
+    background:#fff; border-radius:16px; padding:24px 32px; text-align:center;
+    border-top:5px solid var(--gold); font-size:16px; color:var(--red-dark); font-weight:700;
+  }
+  .spinner{
+    width:38px; height:38px; margin:0 auto 12px; border-radius:50%;
+    border:4px solid #fee2e2; border-top-color:var(--red);
+    animation:spin .8s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .checkline{display:flex; align-items:center; gap:8px; margin:10px 0; font-size:15px;}
+  .checkline input{width:auto; transform:scale(1.25);}
+  .footer-note{text-align:center; color:var(--muted); font-size:12px; margin-top:20px; line-height:1.8;}
+  .link-btn{background:none; border:none; color:var(--red); cursor:pointer; font-size:14px;
+    text-decoration:underline; font-family:inherit; padding:4px;}
+  @media (max-width:560px){
+    header h1{font-size:19px;}
+    .cal-day{min-height:50px;} .cal-day .d{font-size:15px;}
+    .seat-grid{grid-template-columns:repeat(auto-fill,minmax(56px,1fr));}
+    .booking-item{flex-direction:column; align-items:stretch;}
+    .booking-item .actions{justify-content:flex-end;}
+  }
+  @media print{
+    header,.tabs,.userbar,.no-print{display:none !important;}
+    body{background:#fff;} main{padding:0;}
+    .card{box-shadow:none; border:none;}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="lantern l">福</div>
+  <div class="lantern r">春</div>
+  <h1>電訪區席次登記系統</h1>
+  <p>恭喜發財 · 萬事如意</p>
+</header>
+
+<main>
+  <!-- 後端網址設定引導 -->
+  <section id="setupView" style="display:none">
+    <div class="card">
+      <h2>尚未設定後端網址</h2>
+      <p class="hint">
+        系統後端是 Google Apps Script。請先依 README 部署後端，
+        再把產生的網頁應用程式網址（<code>https://script.google.com/macros/s/…/exec</code>）
+        貼在下方，按「儲存並開始使用」。<br>
+        網址會存在這台裝置的瀏覽器；若要讓所有訪員都免設定，
+        請把網址填入 GitHub 上的 <code>config.js</code>。
+      </p>
+      <label>Apps Script 網頁應用程式網址</label>
+      <input id="setupApiUrl" type="url" placeholder="https://script.google.com/macros/s/XXXX/exec">
+      <div class="error-box" id="setupError"></div>
+      <button class="btn block" onclick="saveApiUrl()">儲存並開始使用</button>
+    </div>
+  </section>
+
+  <!-- 登入 -->
+  <section id="loginView" style="display:none">
+    <div class="card">
+      <div class="login-tabs">
+        <button id="tabInterviewer" class="active" onclick="switchLoginTab('interviewer')">訪員登入</button>
+        <button id="tabAdmin" onclick="switchLoginTab('admin')">督導登入</button>
+      </div>
+
+      <div id="interviewerLoginForm">
+        <label>帳號</label>
+        <input id="ivAccount" autocomplete="username" placeholder="請輸入訪員帳號">
+        <label>密碼（手機號碼）</label>
+        <input id="ivPassword" type="password" autocomplete="current-password" placeholder="請輸入手機號碼">
+        <button class="btn block" onclick="doInterviewerLogin()">登入登記</button>
+      </div>
+
+      <div id="adminLoginForm" style="display:none">
+        <div id="adminCreateHint" class="announcement" style="display:none">
+          <b>首次使用：</b>尚未建立督導帳號，請在下方設定帳號與密碼完成建立。
+        </div>
+        <label>督導帳號</label>
+        <input id="adAccount" autocomplete="username" placeholder="請輸入督導帳號">
+        <label>密碼</label>
+        <input id="adPassword" type="password" autocomplete="current-password" placeholder="請輸入密碼">
+        <div id="adminConfirmWrap" style="display:none">
+          <label>再次輸入密碼</label>
+          <input id="adPassword2" type="password" placeholder="再次輸入密碼確認">
+        </div>
+        <button class="btn block" id="adminLoginBtn" onclick="doAdminLogin()">督導登入</button>
+      </div>
+
+      <div class="error-box" id="loginError"></div>
+      <p style="text-align:center; margin-top:14px;">
+        <button class="link-btn" onclick="showSetup()">設定後端網址</button>
+      </p>
+    </div>
+  </section>
+
+  <!-- 主畫面 -->
+  <section id="appView" style="display:none">
+    <div class="userbar">
+      <div class="who" id="whoAmI"></div>
+      <button class="btn ghost small" onclick="doLogout()">登出</button>
+    </div>
+    <div id="announcementBox"></div>
+    <nav class="tabs" id="mainTabs"></nav>
+    <div id="pageContent"></div>
+  </section>
+
+  <p class="footer-note">電訪區席次登記系統 · 新年快樂</p>
+</main>
+
+<div id="loading"><div class="box"><div class="spinner"></div><div id="loadingText">處理中，請稍候…</div></div></div>
+
+<script>
+'use strict';
+/* ================= 基本設定與狀態 ================= */
+var SHIFTS = ['早班', '午班', '晚班'];
+var ZONES = {
+  'A': ['A11','A12','A13','A14','A15','A16','A17','A21','A22','A23','A24','A25','A26','A27','A28','A29'],
+  'B': ['B11','B12','B13','B14','B15','B16','B17','B18','B19','B21','B22','B23','B24','B25','B26','B27','B28','B29'],
+  'C': ['C11','C12','C13','C14','C15','C16','C17','C18','C19','C21','C22','C23','C24','C25','C26','C27'],
+  'D': ['D11','D12','D13','D14','D15','D16','D17','D18','D19','D20']
+};
+var ALL_SEATS = [].concat(ZONES.A, ZONES.B, ZONES.C, ZONES.D);
+
+var state = {
+  apiUrl: '',
+  token: localStorage.getItem('seat_token') || '',
+  user: null,
+  config: { hasAdmin: true, announcement: '', shiftTimes: {}, deadline: { enabled: false } },
+  loginTab: 'interviewer',
+  page: '',
+  // 訪員登記
+  calMonth: '', calDays: {}, today: '',
+  selDate: '', selShift: '早班', seatData: null, pickedSeat: '',
+  // 管理員
+  interviewers: [],
+  openEdit: { date: '', shift: '早班', checked: {}, booked: {}, disabled: {} },
+  roster: { date: '', shift: '早班', list: [], openCount: 0 },
+  settings: null
+};
+
+function $(id) { return document.getElementById(id); }
+function esc(s) {
+  return String(s === null || s === undefined ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function pad2(n) { n = String(n); return n.length < 2 ? '0' + n : n; }
+function todayLocal() {
+  var d = new Date();
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+}
+function addDaysStr(dateStr, days) {
+  var p = dateStr.split('-');
+  var d = new Date(+p[0], +p[1] - 1, +p[2] + days);
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+}
+function weekdayName(dateStr) {
+  var p = dateStr.split('-');
+  return '日一二三四五六'[new Date(+p[0], +p[1] - 1, +p[2]).getDay()];
+}
+function showLoading(text) {
+  $('loadingText').textContent = text || '處理中，請稍候…';
+  $('loading').style.display = 'flex';
+}
+function hideLoading() { $('loading').style.display = 'none'; }
+function showError(id, msg) {
+  var el = $(id);
+  if (!el) { alert(msg); return; }
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+function hideError(id) { var el = $(id); if (el) el.style.display = 'none'; }
+
+/* ================= API ================= */
+function resolveApiUrl() {
+  if (window.API_URL && String(window.API_URL).trim()) return String(window.API_URL).trim();
+  return (localStorage.getItem('seat_api_url') || '').trim();
+}
+
+function api(action, data, loadingText) {
+  showLoading(loadingText);
+  return fetch(state.apiUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action: action, token: state.token, data: data || {} })
+  }).then(function (res) {
+    return res.text();
+  }).then(function (text) {
+    hideLoading();
+    var json;
+    try { json = JSON.parse(text); }
+    catch (e) { throw new Error('後端回應異常，請確認後端網址是否正確'); }
+    if (!json.ok) throw new Error(json.error || '操作失敗，請稍後再試');
+    return json;
+  }).catch(function (err) {
+    hideLoading();
+    if (err instanceof TypeError) {
+      throw new Error('連不上後端，請檢查網路與後端網址設定');
+    }
+    throw err;
+  });
+}
+
+function handleAuthError(err) {
+  if (/登入|權限/.test(err.message)) {
+    state.token = '';
+    localStorage.removeItem('seat_token');
+    showLogin();
+  }
+}
+
+/* ================= 啟動 / 畫面切換 ================= */
+function showSetup() {
+  $('setupView').style.display = 'block';
+  $('loginView').style.display = 'none';
+  $('appView').style.display = 'none';
+  $('setupApiUrl').value = state.apiUrl || '';
+}
+function showLogin() {
+  $('setupView').style.display = 'none';
+  $('loginView').style.display = 'block';
+  $('appView').style.display = 'none';
+  updateAdminFormMode();
+}
+function showApp() {
+  $('setupView').style.display = 'none';
+  $('loginView').style.display = 'none';
+  $('appView').style.display = 'block';
+  renderUserBar();
+  renderAnnouncement();
+  renderTabs();
+}
+
+function saveApiUrl() {
+  var url = $('setupApiUrl').value.trim();
+  hideError('setupError');
+  if (!/^https:\/\/script\.google\.com\//.test(url)) {
+    showError('setupError', '網址格式看起來不對，應為 https://script.google.com/macros/s/…/exec');
+    return;
+  }
+  localStorage.setItem('seat_api_url', url);
+  state.apiUrl = url;
+  init();
+}
+
+function init() {
+  state.apiUrl = resolveApiUrl();
+  if (!state.apiUrl) { showSetup(); return; }
+  api('getConfig', {}, '連接系統中…').then(function (res) {
+    state.config = res.config;
+    if (state.token) {
+      return api('me', {}, '確認登入狀態…').then(function (me) {
+        state.user = me.user;
+        state.config = me.config;
+        enterApp();
+      }).catch(function () {
+        state.token = '';
+        localStorage.removeItem('seat_token');
+        showLogin();
+      });
+    }
+    showLogin();
+  }).catch(function (err) {
+    showSetup();
+    showError('setupError', err.message);
+  });
+}
+
+function enterApp() {
+  state.today = todayLocal();
+  state.selDate = state.today;
+  state.calMonth = state.today.slice(0, 7);
+  state.openEdit.date = state.today;
+  state.roster.date = state.today;
+  state.page = state.user.role === 'admin' ? 'dashboard' : 'booking';
+  showApp();
+  renderPage();
+}
+
+function renderUserBar() {
+  var roleLabel = state.user.role === 'admin'
+    ? '<span class="badge gold">督導</span>'
+    : '<span class="badge red">訪員</span>';
+  $('whoAmI').innerHTML = '您好，<b>' + esc(state.user.name) + '</b> ' + roleLabel;
+}
+
+function renderAnnouncement() {
+  var text = (state.config.announcement || '').trim();
+  $('announcementBox').innerHTML = text
+    ? '<div class="announcement"><b>公告</b>\n' + esc(text) + '</div>'
+    : '';
+}
+
+function renderTabs() {
+  var tabs = state.user.role === 'admin'
+    ? [['dashboard', '儀表板'], ['openSeats', '開放席次'], ['interviewers', '訪員名單'],
+       ['roster', '當日名單'], ['stats', '班數統計'], ['settings', '系統設定']]
+    : [['booking', '登記席次'], ['myBookings', '我的登記']];
+  $('mainTabs').innerHTML = tabs.map(function (t) {
+    return '<button class="tab' + (state.page === t[0] ? ' active' : '') +
+      '" onclick="goPage(\'' + t[0] + '\')">' + t[1] + '</button>';
+  }).join('');
+}
+
+function goPage(page) {
+  state.page = page;
+  renderTabs();
+  renderPage();
+}
+
+function renderPage() {
+  var renderers = {
+    booking: renderBookingPage,
+    myBookings: renderMyBookingsPage,
+    dashboard: renderDashboardPage,
+    openSeats: renderOpenSeatsPage,
+    interviewers: renderInterviewersPage,
+    roster: renderRosterPage,
+    stats: renderStatsPage,
+    settings: renderSettingsPage
+  };
+  (renderers[state.page] || renderBookingPage)();
+}
+
+/* ================= 登入 ================= */
+function switchLoginTab(tab) {
+  state.loginTab = tab;
+  $('tabInterviewer').className = tab === 'interviewer' ? 'active' : '';
+  $('tabAdmin').className = tab === 'admin' ? 'active' : '';
+  $('interviewerLoginForm').style.display = tab === 'interviewer' ? 'block' : 'none';
+  $('adminLoginForm').style.display = tab === 'admin' ? 'block' : 'none';
+  hideError('loginError');
+  updateAdminFormMode();
+}
+
+function updateAdminFormMode() {
+  var needCreate = !state.config.hasAdmin;
+  $('adminCreateHint').style.display = needCreate ? 'block' : 'none';
+  $('adminConfirmWrap').style.display = needCreate ? 'block' : 'none';
+  $('adminLoginBtn').textContent = needCreate ? '建立督導帳號' : '督導登入';
+}
+
+function afterLogin(res) {
+  state.token = res.token;
+  localStorage.setItem('seat_token', res.token);
+  state.user = res.user;
+  if (res.config) state.config = res.config;
+  enterApp();
+}
+
+function doInterviewerLogin() {
+  hideError('loginError');
+  var account = $('ivAccount').value.trim();
+  var password = $('ivPassword').value.trim();
+  if (!account || !password) { showError('loginError', '請輸入帳號與密碼（手機號碼）'); return; }
+  api('interviewerLogin', { account: account, password: password }, '登入中…')
+    .then(afterLogin)
+    .catch(function (err) { showError('loginError', err.message); });
+}
+
+function doAdminLogin() {
+  hideError('loginError');
+  var account = $('adAccount').value.trim();
+  var password = $('adPassword').value;
+  if (!account || !password) { showError('loginError', '請輸入督導帳號與密碼'); return; }
+  if (!state.config.hasAdmin) {
+    if (password.length < 4) { showError('loginError', '密碼至少 4 個字元'); return; }
+    if (password !== $('adPassword2').value) { showError('loginError', '兩次輸入的密碼不一致'); return; }
+    api('setupAdmin', { account: account, password: password }, '建立督導帳號中…')
+      .then(afterLogin)
+      .catch(function (err) { showError('loginError', err.message); });
+  } else {
+    api('adminLogin', { account: account, password: password }, '登入中…')
+      .then(afterLogin)
+      .catch(function (err) { showError('loginError', err.message); });
+  }
+}
+
+function doLogout() {
+  var token = state.token;
+  state.token = '';
+  state.user = null;
+  localStorage.removeItem('seat_token');
+  // 通知後端註銷（不等回應）
+  fetch(state.apiUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action: 'logout', token: token, data: {} })
+  }).catch(function () {});
+  showLogin();
+}
+</script>
+
+<script>
+/* ================= 訪員：登記席次 ================= */
+function shiftTimeLabel(shift) {
+  var t = (state.config.shiftTimes || {})[shift];
+  return t ? esc(t) : '';
+}
+function deadlineHint() {
+  var d = state.config.deadline || {};
+  if (!d.enabled) return '';
+  var when = d.daysBefore === 0 ? '當天' : '前 ' + d.daysBefore + ' 天';
+  return '<p class="hint">登記與取消截止：班次' + when + ' ' + esc(d.time) + '，逾期請聯絡督導。</p>';
+}
+
+function renderBookingPage() {
+  $('pageContent').innerHTML =
+    '<div class="card">' +
+      '<h2>選擇日期</h2>' +
+      '<div class="cal-head">' +
+        '<button onclick="changeMonth(-1)" aria-label="上個月">‹</button>' +
+        '<div class="title" id="calTitle"></div>' +
+        '<button onclick="changeMonth(1)" aria-label="下個月">›</button>' +
+      '</div>' +
+      '<div class="cal-grid" id="calGrid"></div>' +
+      deadlineHint() +
+    '</div>' +
+    '<div class="card" id="seatCard">' +
+      '<h2 id="seatTitle">選擇班別與席次</h2>' +
+      '<div class="shift-btns" id="shiftBtns"></div>' +
+      '<div class="legend">' +
+        '<span><i class="dot" style="background:var(--green-bg)"></i>可登記</span>' +
+        '<span><i class="dot" style="background:var(--gray-bg)"></i>已被登記</span>' +
+        '<span><i class="dot" style="background:var(--mine)"></i>我已登記</span>' +
+        '<span><i class="dot" style="background:#faf5ef"></i>未開放</span>' +
+      '</div>' +
+      '<div class="error-box" id="bookingError"></div>' +
+      '<div class="success-box" id="bookingSuccess"></div>' +
+      '<div id="seatArea"></div>' +
+      '<button class="btn block" id="confirmBookBtn" style="display:none" onclick="confirmBook()"></button>' +
+    '</div>';
+  loadCalendar();
+}
+
+function changeMonth(delta) {
+  var p = state.calMonth.split('-');
+  var d = new Date(+p[0], +p[1] - 1 + delta, 1);
+  state.calMonth = d.getFullYear() + '-' + pad2(d.getMonth() + 1);
+  loadCalendar();
+}
+
+function loadCalendar() {
+  api('getCalendar', { month: state.calMonth }, '載入月曆中…').then(function (res) {
+    state.calDays = res.days || {};
+    if (res.today) state.today = res.today;
+    renderCalendar();
+    renderShiftBtns();
+    loadSeats();
+  }).catch(function (err) {
+    handleAuthError(err);
+    alert(err.message);
+  });
+}
+
+function renderCalendar() {
+  var p = state.calMonth.split('-');
+  var year = +p[0], month = +p[1];
+  $('calTitle').textContent = year + ' 年 ' + month + ' 月';
+  var firstDow = new Date(year, month - 1, 1).getDay();
+  var daysInMonth = new Date(year, month, 0).getDate();
+  var html = '日一二三四五六'.split('').map(function (d) {
+    return '<div class="cal-dow">週' + d + '</div>';
+  }).join('');
+  for (var i = 0; i < firstDow; i++) html += '<div class="cal-day empty"></div>';
+  for (var day = 1; day <= daysInMonth; day++) {
+    var dateStr = state.calMonth + '-' + pad2(day);
+    var info = state.calDays[dateStr];
+    var open = 0, remaining = 0;
+    if (info) SHIFTS.forEach(function (s) {
+      if (info[s]) { open += info[s].open; remaining += info[s].remaining; }
+    });
+    var cls = 'cal-day';
+    if (dateStr < state.today) cls += ' past';
+    if (dateStr === state.today) cls += ' today';
+    if (dateStr === state.selDate) cls += ' selected';
+    if (open > 0 && remaining === 0) cls += ' full';
+    var infoText = open === 0 ? '<div class="info" style="color:var(--muted)">未開放</div>'
+      : remaining === 0 ? '<div class="info">已額滿</div>'
+      : '<div class="info">剩 ' + remaining + ' 席</div>';
+    html += '<div class="' + cls + '" onclick="selectDate(\'' + dateStr + '\')">' +
+      '<div class="d">' + day + '</div>' + infoText + '</div>';
+  }
+  $('calGrid').innerHTML = html;
+}
+
+function selectDate(dateStr) {
+  state.selDate = dateStr;
+  state.pickedSeat = '';
+  renderCalendar();
+  renderShiftBtns();
+  loadSeats();
+}
+
+function renderShiftBtns() {
+  var info = state.calDays[state.selDate] || {};
+  $('shiftBtns').innerHTML = SHIFTS.map(function (shift) {
+    var s = info[shift];
+    var sub = shiftTimeLabel(shift);
+    var remainText = !s || s.open === 0 ? '未開放'
+      : s.remaining === 0 ? '已額滿' : '剩 ' + s.remaining + ' / ' + s.open + ' 席';
+    return '<button class="shift-btn' + (state.selShift === shift ? ' active' : '') +
+      '" onclick="selectShift(\'' + shift + '\')">' +
+      '<div class="name">' + shift + '</div>' +
+      '<div class="sub">' + (sub ? sub + '<br>' : '') + remainText + '</div></button>';
+  }).join('');
+  $('seatTitle').textContent =
+    state.selDate + '（週' + weekdayName(state.selDate) + '）' + state.selShift + ' 席次';
+}
+
+function selectShift(shift) {
+  state.selShift = shift;
+  state.pickedSeat = '';
+  renderShiftBtns();
+  loadSeats();
+}
+
+function loadSeats() {
+  api('getSeats', { date: state.selDate, shift: state.selShift }, '載入席次中…')
+    .then(function (res) {
+      state.seatData = res;
+      renderSeats();
+    })
+    .catch(function (err) {
+      handleAuthError(err);
+      showError('bookingError', err.message);
+    });
+}
+
+function renderSeats() {
+  var data = state.seatData;
+  if (!data) return;
+  hideError('bookingError');
+  var bySeat = {};
+  data.seats.forEach(function (s) { bySeat[s.seat] = s; });
+
+  if (data.openCount === 0) {
+    $('seatArea').innerHTML = '<div class="empty-state">此班別尚未開放席次，<br>請選擇其他日期或班別。</div>';
+    $('confirmBookBtn').style.display = 'none';
+    return;
+  }
+  var html = '';
+  if (data.myBooking) {
+    html += '<div class="success-box" style="display:block">您已登記此班別的 ' +
+      esc(data.myBooking.seat) + ' 席次。如需更改，請先到「我的登記」取消後重新登記。</div>';
+  }
+  Object.keys(ZONES).forEach(function (zone) {
+    html += '<div class="zone"><div class="zone-head"><span class="zname">' + zone + ' 區</span></div>' +
+      '<div class="seat-grid">';
+    ZONES[zone].forEach(function (seat) {
+      var s = bySeat[seat];
+      var picked = state.pickedSeat === seat ? ' picked' : '';
+      var who = s.status === 'mine' ? '<span class="who">我</span>'
+        : s.status === 'booked' ? '<span class="who">' + esc(s.bookedBy || '已登記') + '</span>' : '';
+      var click = s.status === 'available' && !data.myBooking
+        ? ' onclick="pickSeat(\'' + seat + '\')"' : '';
+      html += '<button class="seat ' + s.status + picked + '"' + click + '>' + seat + who + '</button>';
+    });
+    html += '</div></div>';
+  });
+  $('seatArea').innerHTML = html;
+  updateConfirmBtn();
+}
+
+function pickSeat(seat) {
+  state.pickedSeat = state.pickedSeat === seat ? '' : seat;
+  renderSeats();
+}
+
+function updateConfirmBtn() {
+  var btn = $('confirmBookBtn');
+  if (state.pickedSeat && state.seatData && !state.seatData.myBooking) {
+    btn.style.display = 'block';
+    btn.textContent = '確認登記 ' + state.selDate + ' ' + state.selShift + ' ' + state.pickedSeat;
+  } else {
+    btn.style.display = 'none';
+  }
+}
+
+function confirmBook() {
+  if (!state.pickedSeat) return;
+  var seat = state.pickedSeat;
+  api('book', { date: state.selDate, shift: state.selShift, seat: seat }, '登記中…')
+    .then(function () {
+      state.pickedSeat = '';
+      var box = $('bookingSuccess');
+      box.textContent = '登記成功！' + state.selDate + ' ' + state.selShift + '，席次 ' + seat + '。';
+      box.style.display = 'block';
+      loadCalendar();
+    })
+    .catch(function (err) {
+      handleAuthError(err);
+      showError('bookingError', err.message);
+      loadSeats();
+    });
+}
+
+/* ================= 訪員：我的登記 ================= */
+function renderMyBookingsPage() {
+  $('pageContent').innerHTML =
+    '<div class="card"><h2>本月班數</h2><div id="myStatsBox" class="hint">載入中…</div></div>' +
+    '<div class="card"><h2>我的登記</h2>' +
+    '<div class="error-box" id="myError"></div>' +
+    '<div class="success-box" id="mySuccess"></div>' +
+    '<div id="myList"><div class="empty-state">載入中…</div></div></div>';
+  loadMyBookings();
+  api('myStats', { month: todayLocal().slice(0, 7) }, '載入統計中…').then(function (res) {
+    var s = res.stats;
+    $('myStatsBox').innerHTML =
+      '登記 <b>' + s.booked + '</b> 班（早 ' + s.byShift['早班'] + '／午 ' + s.byShift['午班'] +
+      '／晚 ' + s.byShift['晚班'] + '）· 已到班 <b>' + s.attended + '</b> 班' +
+      (s.hours ? ' · 到班時數 <b>' + s.hours + '</b> 小時' : '') +
+      (s.absent ? ' · 未到 ' + s.absent + ' 次' : '') +
+      (s.leave ? ' · 請假 ' + s.leave + ' 次' : '');
+  }).catch(function () { $('myStatsBox').textContent = '統計載入失敗'; });
+}
+
+function statusBadge(status) {
+  var cls = status === '已簽到' ? 'green'
+    : status === '遲到' ? 'gold'
+    : status === '未到' ? 'red'
+    : status === '請假' ? 'gray' : 'gray';
+  return '<span class="badge ' + cls + '">' + esc(status) + '</span>';
+}
+
+function loadMyBookings() {
+  api('myBookings', {}, '載入登記紀錄中…').then(function (res) {
+    if (res.today) state.today = res.today;
+    var upcoming = res.bookings.filter(function (b) { return b.date >= state.today; });
+    var past = res.bookings.filter(function (b) { return b.date < state.today; }).reverse();
+    var html = '';
+    if (!res.bookings.length) {
+      html = '<div class="empty-state">尚無登記紀錄，<br>到「登記席次」選一個班吧！</div>';
+    }
+    if (upcoming.length) {
+      html += '<h3>即將到來</h3>' + upcoming.map(bookingItemHtml).join('');
+    }
+    if (past.length) {
+      html += '<h3>歷史紀錄</h3>' + past.map(bookingItemHtml).join('');
+    }
+    $('myList').innerHTML = html;
+  }).catch(function (err) {
+    handleAuthError(err);
+    showError('myError', err.message);
+  });
+}
+
+function bookingItemHtml(b) {
+  var isToday = b.date === state.today;
+  var isPast = b.date < state.today;
+  var checked = b.checkinStatus === '已簽到' || b.checkinStatus === '遲到';
+  var actions = '';
+  if (isToday && !checked && b.checkinStatus !== '請假') {
+    actions += '<button class="btn gold small" onclick="doCheckIn(\'' + b.id + '\')">到班簽到</button>';
+  }
+  if (!isPast && !checked) {
+    actions += '<button class="btn ghost small" onclick="doCancelBooking(\'' + b.id + '\',\'' +
+      b.date + ' ' + b.shift + ' ' + b.seat + '\')">取消</button>';
+  }
+  var time = shiftTimeLabel(b.shift);
+  return '<div class="booking-item' + (isPast ? ' past' : '') + '">' +
+    '<div><div class="main">' + b.date + '（週' + weekdayName(b.date) + '）' + b.shift +
+    ' · 席次 ' + b.seat + '</div>' +
+    '<div class="sub">' + (time ? time + ' · ' : '') + statusBadge(b.checkinStatus) +
+    (b.checkinTime ? ' 簽到時間 ' + esc(b.checkinTime.slice(11, 16)) : '') +
+    (b.method === '代登記' ? ' · 督導代登記' : '') + '</div></div>' +
+    '<div class="actions">' + actions + '</div></div>';
+}
+
+function doCheckIn(id) {
+  api('checkIn', { id: id }, '簽到中…').then(function (res) {
+    var box = $('mySuccess');
+    box.textContent = '簽到成功！狀態：' + res.status + '，時間 ' + res.checkinTime.slice(11, 16) + '。辛苦了！';
+    box.style.display = 'block';
+    loadMyBookings();
+  }).catch(function (err) {
+    handleAuthError(err);
+    showError('myError', err.message);
+  });
+}
+
+function doCancelBooking(id, desc) {
+  if (!confirm('確定要取消 ' + desc + ' 的登記嗎？')) return;
+  api('cancelBooking', { id: id }, '取消中…').then(function () {
+    var box = $('mySuccess');
+    box.textContent = '已取消 ' + desc + ' 的登記。';
+    box.style.display = 'block';
+    loadMyBookings();
+  }).catch(function (err) {
+    handleAuthError(err);
+    showError('myError', err.message);
+  });
+}
+</script>
+
+<script>
+/* ================= 管理員：儀表板 ================= */
+function renderDashboardPage() {
+  $('pageContent').innerHTML =
+    '<div class="card"><h2>未來 7 天席次概況</h2>' +
+    '<div id="dashArea"><div class="empty-state">載入中…</div></div></div>';
+  api('dashboard', {}, '載入儀表板中…').then(function (res) {
+    $('dashArea').innerHTML = '<div class="dash-grid">' + res.days.map(function (day) {
+      var label = day.date === res.today ? '（今天）' : '';
+      var rows = SHIFTS.map(function (shift) {
+        var s = day.shifts[shift];
+        var remain = s.open === 0 ? '未開放'
+          : '剩 <span class="remain' + (s.remaining === 0 ? ' zero' : '') + '">' + s.remaining + '</span> 席';
+        return '<div class="dash-shift"><span>' + shift +
+          (shiftTimeLabel(shift) ? ' <span class="hint">' + shiftTimeLabel(shift) + '</span>' : '') +
+          '</span><span>已登記 ' + s.booked + ' / ' + s.open + ' · ' + remain + '</span></div>';
+      }).join('');
+      return '<div class="dash-day"><div class="date">' + day.date +
+        '（週' + weekdayName(day.date) + '）' + label + '</div>' + rows +
+        '<button class="link-btn" onclick="jumpToRoster(\'' + day.date + '\')">查看當日名單 →</button></div>';
+    }).join('') + '</div>';
+  }).catch(function (err) {
+    handleAuthError(err);
+    $('dashArea').innerHTML = '<div class="empty-state">' + esc(err.message) + '</div>';
+  });
+}
+
+function jumpToRoster(dateStr) {
+  state.roster.date = dateStr;
+  goPage('roster');
+}
+
+/* ================= 管理員：開放席次 ================= */
+function renderOpenSeatsPage() {
+  var oe = state.openEdit;
+  $('pageContent').innerHTML =
+    '<div class="card"><h2>設定開放席次</h2>' +
+    '<div class="row">' +
+      '<div><label>日期</label><input type="date" id="oeDate" value="' + oe.date +
+        '" onchange="openEditChanged()"></div>' +
+      '<div><label>班別</label><select id="oeShift" onchange="openEditChanged()">' +
+        SHIFTS.map(function (s) {
+          return '<option' + (oe.shift === s ? ' selected' : '') + '>' + s + '</option>';
+        }).join('') + '</select></div>' +
+    '</div>' +
+    '<div class="row" style="margin-top:12px">' +
+      '<button class="btn ghost small" onclick="openCheckAll(true)">全選</button>' +
+      '<button class="btn ghost small" onclick="openCheckAll(false)">清除</button>' +
+      '<button class="btn ghost small" onclick="openCheckAvailable()">勾選未停用席次</button>' +
+    '</div>' +
+    '<p class="hint">金色＝將開放；紅框＝已有人登記（會自動保留開放）；停用席次無法勾選。</p>' +
+    '<div class="error-box" id="oeError"></div>' +
+    '<div class="success-box" id="oeSuccess"></div>' +
+    '<div id="oeSeatArea"><div class="empty-state">載入中…</div></div>' +
+    '<h3>同時套用</h3>' +
+    '<div id="oeCopyShifts">' + SHIFTS.map(function (s) {
+      return '<label class="checkline"><input type="checkbox" class="oeCopy" value="' + s + '">' +
+        '同日也套用到' + s + '</label>';
+    }).join('') + '</div>' +
+    '<label class="checkline"><input type="checkbox" id="oeBatch" onchange="toggleBatch()">批次套用到日期區間</label>' +
+    '<div class="row" id="oeBatchRow" style="display:none">' +
+      '<div><label>開始日期</label><input type="date" id="oeFrom" value="' + oe.date + '"></div>' +
+      '<div><label>結束日期</label><input type="date" id="oeTo" value="' + addDaysStr(oe.date, 6) + '"></div>' +
+    '</div>' +
+    '<button class="btn block" onclick="saveOpenSeats()">儲存開放席次</button>' +
+    '</div>';
+  loadOpenEdit();
+}
+
+function toggleBatch() {
+  $('oeBatchRow').style.display = $('oeBatch').checked ? 'flex' : 'none';
+}
+
+function openEditChanged() {
+  state.openEdit.date = $('oeDate').value || state.today;
+  state.openEdit.shift = $('oeShift').value;
+  loadOpenEdit();
+}
+
+function loadOpenEdit() {
+  var oe = state.openEdit;
+  api('getOpenSeats', { date: oe.date, shift: oe.shift }, '載入開放設定中…').then(function (res) {
+    oe.checked = {};
+    res.open.forEach(function (s) { oe.checked[s] = true; });
+    oe.booked = {};
+    res.booked.forEach(function (b) { oe.booked[b.seat] = b.name; oe.checked[b.seat] = true; });
+    oe.disabled = {};
+    (res.disabled || []).forEach(function (d) { oe.disabled[d.seat] = d.note || '停用'; });
+    renderOpenEditSeats();
+  }).catch(function (err) {
+    handleAuthError(err);
+    showError('oeError', err.message);
+  });
+}
+
+function renderOpenEditSeats() {
+  var oe = state.openEdit;
+  var count = Object.keys(oe.checked).filter(function (s) { return oe.checked[s]; }).length;
+  var html = '<p class="hint">目前勾選 <b>' + count + '</b> 席</p>';
+  Object.keys(ZONES).forEach(function (zone) {
+    html += '<div class="zone"><div class="zone-head"><span class="zname">' + zone + ' 區</span>' +
+      '<button class="link-btn" onclick="openCheckZone(\'' + zone + '\')">勾選整區</button></div>' +
+      '<div class="seat-grid">';
+    ZONES[zone].forEach(function (seat) {
+      var isDisabled = !!oe.disabled[seat];
+      var isBooked = !!oe.booked[seat];
+      var cls = 'seat check' + (oe.checked[seat] ? ' on' : '') +
+        (isBooked ? ' booked-seat' : '') + (isDisabled ? ' disabled' : '');
+      var sub = isBooked ? '<span class="who">' + esc(oe.booked[seat]) + '</span>'
+        : isDisabled ? '<span class="who">停用</span>' : '';
+      var click = isDisabled ? '' : ' onclick="toggleOpenSeat(\'' + seat + '\')"';
+      html += '<button class="' + cls + '"' + click + '>' + seat + sub + '</button>';
+    });
+    html += '</div></div>';
+  });
+  $('oeSeatArea').innerHTML = html;
+}
+
+function toggleOpenSeat(seat) {
+  var oe = state.openEdit;
+  oe.checked[seat] = !oe.checked[seat];
+  renderOpenEditSeats();
+}
+function openCheckAll(on) {
+  var oe = state.openEdit;
+  ALL_SEATS.forEach(function (s) {
+    if (!oe.disabled[s]) oe.checked[s] = on;
+    if (oe.booked[s]) oe.checked[s] = true;
+  });
+  renderOpenEditSeats();
+}
+function openCheckAvailable() {
+  var oe = state.openEdit;
+  ALL_SEATS.forEach(function (s) { oe.checked[s] = !oe.disabled[s]; });
+  renderOpenEditSeats();
+}
+function openCheckZone(zone) {
+  var oe = state.openEdit;
+  var allOn = ZONES[zone].every(function (s) { return oe.disabled[s] || oe.checked[s]; });
+  ZONES[zone].forEach(function (s) {
+    if (!oe.disabled[s]) oe.checked[s] = !allOn;
+    if (oe.booked[s]) oe.checked[s] = true;
+  });
+  renderOpenEditSeats();
+}
+
+function saveOpenSeats() {
+  hideError('oeError');
+  $('oeSuccess').style.display = 'none';
+  var oe = state.openEdit;
+  var seats = ALL_SEATS.filter(function (s) { return oe.checked[s] && !oe.disabled[s]; });
+  var copyTo = Array.prototype.slice.call(document.querySelectorAll('.oeCopy:checked'))
+    .map(function (el) { return el.value; })
+    .filter(function (s) { return s !== oe.shift; });
+  var data = { date: oe.date, shift: oe.shift, seats: seats, copyToShifts: copyTo };
+  if ($('oeBatch').checked) {
+    data.dateFrom = $('oeFrom').value;
+    data.dateTo = $('oeTo').value;
+    if (!data.dateFrom || !data.dateTo) { showError('oeError', '請選擇批次日期區間'); return; }
+  }
+  api('setOpenSeats', data, '儲存中…').then(function (res) {
+    var msg = '已儲存：' + res.appliedDates + ' 天 × ' + res.appliedShifts.join('/') +
+      '，每班開放 ' + res.seatCount + ' 席。';
+    if (res.retainedBooked) msg += '（另保留已登記 ' + res.retainedBooked + ' 席）';
+    if (res.skippedDisabled && res.skippedDisabled.length) {
+      msg += '停用席次已略過：' + res.skippedDisabled.join(', ');
+    }
+    var box = $('oeSuccess');
+    box.textContent = msg;
+    box.style.display = 'block';
+    loadOpenEdit();
+  }).catch(function (err) {
+    handleAuthError(err);
+    showError('oeError', err.message);
+  });
+}
+
+/* ================= 管理員：訪員名單 ================= */
+function renderInterviewersPage() {
+  $('pageContent').innerHTML =
+    '<div class="card"><h2>新增訪員</h2>' +
+    '<div class="row">' +
+      '<div><label>姓名</label><input id="newName" placeholder="例：王小明"></div>' +
+      '<div><label>登入帳號</label><input id="newAccount" placeholder="例：ming01"></div>' +
+      '<div><label>手機號碼（即密碼）</label><input id="newPhone" inputmode="tel" placeholder="例：0912345678"></div>' +
+    '</div>' +
+    '<div class="error-box" id="ivError"></div>' +
+    '<div class="success-box" id="ivSuccess"></div>' +
+    '<button class="btn block" onclick="addInterviewer()">新增訪員</button>' +
+    '<h3>批次匯入</h3>' +
+    '<p class="hint">每行一位，格式：姓名,帳號,手機（可用 Excel 複製貼上，Tab 分隔也可以）。重複帳號會自動跳過。</p>' +
+    '<textarea id="importText" placeholder="王小明,ming01,0912345678&#10;陳小華,hua02,0987654321"></textarea>' +
+    '<button class="btn gold block" onclick="importInterviewers()">批次匯入</button>' +
+    '</div>' +
+    '<div class="card"><h2>訪員名單</h2><div id="ivList"><div class="empty-state">載入中…</div></div></div>';
+  loadInterviewers();
+}
+
+function loadInterviewers() {
+  api('listInterviewers', {}, '載入名單中…').then(function (res) {
+    state.interviewers = res.interviewers;
+    if (!res.interviewers.length) {
+      $('ivList').innerHTML = '<div class="empty-state">尚無訪員，請先新增或批次匯入。</div>';
+      return;
+    }
+    $('ivList').innerHTML = '<div class="table-wrap"><table><thead><tr>' +
+      '<th>姓名</th><th>帳號</th><th>手機（密碼）</th><th>狀態</th><th>操作</th>' +
+      '</tr></thead><tbody>' +
+      res.interviewers.map(function (iv) {
+        var badge = iv.status === '停用'
+          ? '<span class="badge red">停用</span>' : '<span class="badge green">啟用</span>';
+        return '<tr><td>' + esc(iv.name) + '</td><td>' + esc(iv.account) + '</td><td>' +
+          esc(iv.phone) + '</td><td>' + badge + '</td>' +
+          '<td>' +
+          '<button class="link-btn" onclick="editInterviewer(\'' + esc(iv.account) + '\')">編輯</button>' +
+          '<button class="link-btn" onclick="toggleInterviewerStatus(\'' + esc(iv.account) + '\',\'' + iv.status + '\')">' +
+            (iv.status === '停用' ? '啟用' : '停用') + '</button>' +
+          '<button class="link-btn" onclick="deleteInterviewer(\'' + esc(iv.account) + '\',\'' + esc(iv.name) + '\')">刪除</button>' +
+          '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }).catch(function (err) {
+    handleAuthError(err);
+    showError('ivError', err.message);
+  });
+}
+
+function ivFeedback(msg, isError) {
+  if (isError) { showError('ivError', msg); $('ivSuccess').style.display = 'none'; }
+  else {
+    hideError('ivError');
+    var box = $('ivSuccess');
+    box.textContent = msg;
+    box.style.display = 'block';
+  }
+}
+
+function addInterviewer() {
+  var data = {
+    name: $('newName').value.trim(),
+    account: $('newAccount').value.trim(),
+    phone: $('newPhone').value.trim()
+  };
+  if (!data.name || !data.account || !data.phone) {
+    ivFeedback('姓名、帳號、手機都要填', true); return;
+  }
+  api('addInterviewer', data, '新增中…').then(function () {
+    ivFeedback('已新增訪員 ' + data.name + '（' + data.account + '）');
+    $('newName').value = ''; $('newAccount').value = ''; $('newPhone').value = '';
+    loadInterviewers();
+  }).catch(function (err) { handleAuthError(err); ivFeedback(err.message, true); });
+}
+
+function importInterviewers() {
+  var text = $('importText').value.trim();
+  if (!text) { ivFeedback('請先貼上訪員名單', true); return; }
+  api('importInterviewers', { text: text }, '匯入中…').then(function (res) {
+    var msg = '匯入完成：新增 ' + res.added + ' 人';
+    if (res.skipped.length) msg += '；跳過 ' + res.skipped.length + ' 筆（' + res.skipped.join('；') + '）';
+    ivFeedback(msg);
+    $('importText').value = '';
+    loadInterviewers();
+  }).catch(function (err) { handleAuthError(err); ivFeedback(err.message, true); });
+}
+
+function findIv(account) {
+  return state.interviewers.filter(function (iv) { return iv.account === account; })[0];
+}
+
+function editInterviewer(account) {
+  var iv = findIv(account);
+  if (!iv) return;
+  var name = prompt('姓名', iv.name);
+  if (name === null) return;
+  var phone = prompt('手機號碼（即登入密碼）', iv.phone);
+  if (phone === null) return;
+  api('updateInterviewer', { account: account, name: name.trim(), phone: phone.trim() }, '儲存中…')
+    .then(function () { ivFeedback('已更新 ' + name); loadInterviewers(); })
+    .catch(function (err) { handleAuthError(err); ivFeedback(err.message, true); });
+}
+
+function toggleInterviewerStatus(account, status) {
+  var next = status === '停用' ? '啟用' : '停用';
+  api('updateInterviewer', { account: account, status: next }, '更新中…')
+    .then(function () { ivFeedback('帳號 ' + account + ' 已' + next); loadInterviewers(); })
+    .catch(function (err) { handleAuthError(err); ivFeedback(err.message, true); });
+}
+
+function deleteInterviewer(account, name) {
+  if (!confirm('確定要刪除訪員 ' + name + '（' + account + '）嗎？既有登記紀錄會保留。')) return;
+  api('deleteInterviewer', { account: account }, '刪除中…')
+    .then(function () { ivFeedback('已刪除 ' + name); loadInterviewers(); })
+    .catch(function (err) { handleAuthError(err); ivFeedback(err.message, true); });
+}
+</script>
+
+<script>
+/* ================= 管理員：當日名單與代登記 ================= */
+function renderRosterPage() {
+  var r = state.roster;
+  $('pageContent').innerHTML =
+    '<div class="card"><h2>當日名單</h2>' +
+    '<div class="row no-print">' +
+      '<div><label>日期</label><input type="date" id="rosterDate" value="' + r.date +
+        '" onchange="rosterChanged()"></div>' +
+      '<div><label>班別</label><select id="rosterShift" onchange="rosterChanged()">' +
+        SHIFTS.map(function (s) {
+          return '<option' + (r.shift === s ? ' selected' : '') + '>' + s + '</option>';
+        }).join('') + '</select></div>' +
+    '</div>' +
+    '<div class="error-box" id="rosterError"></div>' +
+    '<div class="success-box" id="rosterSuccess"></div>' +
+    '<div id="rosterArea"><div class="empty-state">載入中…</div></div>' +
+    '<div class="row no-print" style="margin-top:12px">' +
+      '<button class="btn ghost small" onclick="exportRosterCsv()">匯出 CSV</button>' +
+      '<button class="btn ghost small" onclick="window.print()">列印名單</button>' +
+    '</div></div>' +
+    '<div class="card no-print"><h2>代訪員登記</h2>' +
+    '<div class="row">' +
+      '<div><label>訪員</label><select id="proxyAccount"></select></div>' +
+      '<div><label>席次（可登記）</label><select id="proxySeat"></select></div>' +
+    '</div>' +
+    '<p class="hint">代登記使用上方選擇的日期與班別，不受登記截止限制。</p>' +
+    '<button class="btn block" onclick="doProxyBook()">代登記</button></div>';
+  loadRoster();
+  if (!state.interviewers.length) {
+    api('listInterviewers', {}, '載入訪員中…').then(function (res) {
+      state.interviewers = res.interviewers;
+      fillProxyInterviewers();
+    }).catch(function () {});
+  } else {
+    fillProxyInterviewers();
+  }
+}
+
+function fillProxyInterviewers() {
+  var sel = $('proxyAccount');
+  if (!sel) return;
+  var active = state.interviewers.filter(function (iv) { return iv.status !== '停用'; });
+  sel.innerHTML = active.length
+    ? active.map(function (iv) {
+        return '<option value="' + esc(iv.account) + '">' + esc(iv.name) +
+          '（' + esc(iv.account) + '）</option>';
+      }).join('')
+    : '<option value="">（尚無啟用中的訪員）</option>';
+}
+
+function rosterChanged() {
+  state.roster.date = $('rosterDate').value || state.today;
+  state.roster.shift = $('rosterShift').value;
+  loadRoster();
+}
+
+function loadRoster() {
+  var r = state.roster;
+  Promise.all([
+    api('roster', { date: r.date, shift: r.shift }, '載入名單中…'),
+    api('getSeats', { date: r.date, shift: r.shift }, '載入席次中…')
+  ]).then(function (results) {
+    r.list = results[0].roster;
+    r.openCount = results[0].openCount;
+    renderRosterTable();
+    var available = results[1].seats.filter(function (s) { return s.status === 'available'; });
+    var sel = $('proxySeat');
+    if (sel) {
+      sel.innerHTML = available.length
+        ? available.map(function (s) { return '<option>' + s.seat + '</option>'; }).join('')
+        : '<option value="">（無可登記席次）</option>';
+    }
+  }).catch(function (err) {
+    handleAuthError(err);
+    showError('rosterError', err.message);
+  });
+}
+
+function renderRosterTable() {
+  var r = state.roster;
+  var title = '<h3>' + r.date + '（週' + weekdayName(r.date) + '）' + r.shift +
+    (shiftTimeLabel(r.shift) ? ' ' + shiftTimeLabel(r.shift) : '') +
+    ' · 已登記 ' + r.list.length + ' / 開放 ' + r.openCount + ' 席</h3>';
+  if (!r.list.length) {
+    $('rosterArea').innerHTML = title + '<div class="empty-state">此班別尚無人登記。</div>';
+    return;
+  }
+  $('rosterArea').innerHTML = title +
+    '<div class="table-wrap"><table><thead><tr>' +
+    '<th>席次</th><th>訪員</th><th>帳號</th><th>登記方式</th><th>簽到狀態</th><th class="no-print">操作</th>' +
+    '</tr></thead><tbody>' +
+    r.list.map(function (b) {
+      return '<tr><td><b>' + b.seat + '</b></td><td>' + esc(b.name) + '</td><td>' + esc(b.account) +
+        '</td><td>' + esc(b.method) + '</td>' +
+        '<td>' + statusBadge(b.checkinStatus) +
+        (b.checkinTime ? ' <span class="hint">' + esc(b.checkinTime.slice(11, 16)) + '</span>' : '') + '</td>' +
+        '<td class="no-print">' +
+        '<select onchange="changeCheckin(\'' + b.id + '\', this.value)" style="width:auto;padding:6px;font-size:14px">' +
+          ['未簽到', '已簽到', '遲到', '未到', '請假'].map(function (s) {
+            return '<option' + (b.checkinStatus === s ? ' selected' : '') + '>' + s + '</option>';
+          }).join('') +
+        '</select> ' +
+        '<button class="link-btn" onclick="adminCancelBooking(\'' + b.id + '\',\'' +
+          esc(b.name) + ' ' + b.seat + '\')">取消登記</button>' +
+        '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+}
+
+function rosterFeedback(msg, isError) {
+  if (isError) { showError('rosterError', msg); $('rosterSuccess').style.display = 'none'; }
+  else {
+    hideError('rosterError');
+    var box = $('rosterSuccess');
+    box.textContent = msg;
+    box.style.display = 'block';
+  }
+}
+
+function doProxyBook() {
+  var account = $('proxyAccount').value;
+  var seat = $('proxySeat').value;
+  if (!account) { rosterFeedback('請先建立啟用中的訪員', true); return; }
+  if (!seat) { rosterFeedback('此班別沒有可登記的席次，請先開放席次', true); return; }
+  api('proxyBook', {
+    account: account, date: state.roster.date, shift: state.roster.shift, seat: seat
+  }, '代登記中…').then(function (res) {
+    rosterFeedback('已代 ' + res.booking.name + ' 登記 ' + res.booking.date + ' ' +
+      res.booking.shift + ' ' + res.booking.seat);
+    loadRoster();
+  }).catch(function (err) { handleAuthError(err); rosterFeedback(err.message, true); });
+}
+
+function changeCheckin(id, status) {
+  api('setCheckinStatus', { id: id, status: status }, '更新簽到狀態中…')
+    .then(function () { rosterFeedback('簽到狀態已更新為「' + status + '」'); loadRoster(); })
+    .catch(function (err) { handleAuthError(err); rosterFeedback(err.message, true); loadRoster(); });
+}
+
+function adminCancelBooking(id, desc) {
+  if (!confirm('確定要取消 ' + desc + ' 的登記嗎？')) return;
+  api('adminCancel', { id: id }, '取消中…')
+    .then(function () { rosterFeedback('已取消 ' + desc + ' 的登記'); loadRoster(); })
+    .catch(function (err) { handleAuthError(err); rosterFeedback(err.message, true); });
+}
+
+function downloadCsv(filename, rows) {
+  var csv = rows.map(function (row) {
+    return row.map(function (cell) {
+      var s = String(cell === null || cell === undefined ? '' : cell);
+      return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }).join(',');
+  }).join('\r\n');
+  var blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(a.href);
+}
+
+function exportRosterCsv() {
+  var r = state.roster;
+  var rows = [['日期', '班別', '席次', '訪員姓名', '訪員帳號', '登記方式', '簽到狀態', '簽到時間']];
+  r.list.forEach(function (b) {
+    rows.push([b.date, b.shift, b.seat, b.name, b.account, b.method, b.checkinStatus, b.checkinTime]);
+  });
+  downloadCsv('名單_' + r.date + '_' + r.shift + '.csv', rows);
+}
+
+/* ================= 管理員：班數統計 ================= */
+function renderStatsPage() {
+  var month = todayLocal().slice(0, 7);
+  $('pageContent').innerHTML =
+    '<div class="card"><h2>班數統計</h2>' +
+    '<div class="row">' +
+      '<div><label>月份</label><input type="month" id="statsMonth" value="' + month + '"></div>' +
+      '<div><label>&nbsp;</label><button class="btn gold" style="width:100%" onclick="loadStats()">查詢</button></div>' +
+    '</div>' +
+    '<div class="error-box" id="statsError"></div>' +
+    '<div id="statsArea"><div class="empty-state">載入中…</div></div>' +
+    '<button class="btn ghost small no-print" style="margin-top:12px" onclick="exportStatsCsv()">匯出 CSV</button>' +
+    '</div>';
+  loadStats();
+}
+
+function loadStats() {
+  var month = $('statsMonth').value || todayLocal().slice(0, 7);
+  api('stats', { month: month }, '統計中…').then(function (res) {
+    state.statsResult = res;
+    if (!res.stats.length) {
+      $('statsArea').innerHTML = '<div class="empty-state">尚無訪員資料。</div>';
+      return;
+    }
+    $('statsArea').innerHTML =
+      '<h3>' + esc(res.label) + ' 統計</h3>' +
+      '<div class="table-wrap"><table><thead><tr>' +
+      '<th>訪員</th><th>帳號</th><th>登記</th><th>到班</th><th>遲到</th><th>未到</th><th>請假</th>' +
+      '<th>早</th><th>午</th><th>晚</th><th>出席率</th><th>時數</th>' +
+      '</tr></thead><tbody>' +
+      res.stats.map(function (s) {
+        return '<tr><td>' + esc(s.name) + '</td><td>' + esc(s.account) + '</td>' +
+          '<td>' + s.booked + '</td><td>' + s.attended + '</td><td>' + s.late + '</td>' +
+          '<td>' + s.absent + '</td><td>' + s.leave + '</td>' +
+          '<td>' + s.byShift['早班'] + '</td><td>' + s.byShift['午班'] + '</td><td>' + s.byShift['晚班'] + '</td>' +
+          '<td>' + (s.attendanceRate === null ? '—' : s.attendanceRate + '%') + '</td>' +
+          '<td>' + s.hours + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<p class="hint">出席率＝到班 ÷（到班＋未到）；時數依班別時間設定計算，未設定班別時間則為 0。</p>';
+  }).catch(function (err) {
+    handleAuthError(err);
+    showError('statsError', err.message);
+  });
+}
+
+function exportStatsCsv() {
+  var res = state.statsResult;
+  if (!res) return;
+  var rows = [['期間', '訪員姓名', '帳號', '登記班數', '到班', '遲到', '未到', '請假',
+               '早班', '午班', '晚班', '出席率%', '到班時數']];
+  res.stats.forEach(function (s) {
+    rows.push([res.label, s.name, s.account, s.booked, s.attended, s.late, s.absent, s.leave,
+      s.byShift['早班'], s.byShift['午班'], s.byShift['晚班'],
+      s.attendanceRate === null ? '' : s.attendanceRate, s.hours]);
+  });
+  downloadCsv('班數統計_' + res.label + '.csv', rows);
+}
+
+/* ================= 管理員：系統設定 ================= */
+function renderSettingsPage() {
+  $('pageContent').innerHTML =
+    '<div class="card"><h2>系統設定</h2>' +
+    '<div class="error-box" id="setError"></div>' +
+    '<div class="success-box" id="setSuccess"></div>' +
+    '<div id="settingsArea"><div class="empty-state">載入中…</div></div></div>' +
+    '<div class="card"><h2>停用席次</h2>' +
+    '<p class="hint">停用的席次（如舊主機、故障）不會被開放登記。點選席次切換停用狀態，儲存後生效。</p>' +
+    '<div id="disabledArea"><div class="empty-state">載入中…</div></div>' +
+    '<button class="btn block" onclick="saveDisabled()">儲存停用席次</button></div>' +
+    '<div class="card"><h2>操作紀錄</h2>' +
+    '<div id="auditArea"><div class="empty-state">載入中…</div></div></div>';
+  loadSettings();
+  loadAudit();
+}
+
+function loadSettings() {
+  api('getSettings', {}, '載入設定中…').then(function (res) {
+    state.settings = res.settings;
+    var s = res.settings;
+    var timeInputs = SHIFTS.map(function (shift) {
+      var parts = (s.shiftTimes[shift] || '').split('-');
+      return '<div><label>' + shift + '時間</label><div class="row">' +
+        '<input type="time" id="time_' + shift + '_start" value="' + esc(parts[0] || '') + '">' +
+        '<input type="time" id="time_' + shift + '_end" value="' + esc(parts[1] || '') + '">' +
+        '</div></div>';
+    }).join('');
+    $('settingsArea').innerHTML =
+      '<h3>班別時間</h3>' + timeInputs +
+      '<h3>登記／取消截止</h3>' +
+      '<label class="checkline"><input type="checkbox" id="deadlineEnabled"' +
+        (s.deadline.enabled ? ' checked' : '') + '>啟用截止限制（逾期訪員不可登記/取消，督導仍可代處理）</label>' +
+      '<div class="row">' +
+        '<div><label>班次前幾天截止（0＝當天）</label>' +
+        '<input type="number" id="deadlineDays" min="0" max="30" value="' + s.deadline.daysBefore + '"></div>' +
+        '<div><label>截止時間</label><input type="time" id="deadlineTime" value="' + esc(s.deadline.time) + '"></div>' +
+      '</div>' +
+      '<h3>公告欄</h3>' +
+      '<textarea id="announcementInput" placeholder="例：下週一開放登記，請大家踴躍排班！">' +
+        esc(s.announcement) + '</textarea>' +
+      '<button class="btn block" onclick="saveSettings()">儲存設定</button>';
+    state.disabledChecked = {};
+    (s.disabled || []).forEach(function (d) { state.disabledChecked[d.seat] = true; });
+    renderDisabledSeats();
+  }).catch(function (err) {
+    handleAuthError(err);
+    showError('setError', err.message);
+  });
+}
+
+function renderDisabledSeats() {
+  var html = '';
+  Object.keys(ZONES).forEach(function (zone) {
+    html += '<div class="zone"><div class="zone-head"><span class="zname">' + zone + ' 區</span></div>' +
+      '<div class="seat-grid">';
+    ZONES[zone].forEach(function (seat) {
+      var on = state.disabledChecked && state.disabledChecked[seat];
+      html += '<button class="seat check' + (on ? ' on' : '') +
+        '" onclick="toggleDisabled(\'' + seat + '\')">' + seat +
+        (on ? '<span class="who">停用</span>' : '') + '</button>';
+    });
+    html += '</div></div>';
+  });
+  $('disabledArea').innerHTML = html;
+}
+
+function toggleDisabled(seat) {
+  state.disabledChecked[seat] = !state.disabledChecked[seat];
+  renderDisabledSeats();
+}
+
+function saveDisabled() {
+  var seats = ALL_SEATS.filter(function (s) { return state.disabledChecked[s]; });
+  api('setDisabledSeats', { seats: seats }, '儲存中…').then(function () {
+    var box = $('setSuccess');
+    box.textContent = '停用席次已儲存（共 ' + seats.length + ' 席）。';
+    box.style.display = 'block';
+    window.scrollTo(0, 0);
+  }).catch(function (err) { handleAuthError(err); showError('setError', err.message); });
+}
+
+function saveSettings() {
+  var shiftTimes = {};
+  for (var i = 0; i < SHIFTS.length; i++) {
+    var shift = SHIFTS[i];
+    var start = $('time_' + shift + '_start').value;
+    var end = $('time_' + shift + '_end').value;
+    if ((start && !end) || (!start && end)) {
+      showError('setError', shift + '時間請同時填開始與結束，或都留空');
+      return;
+    }
+    shiftTimes[shift] = start ? start + '-' + end : '';
+  }
+  var data = {
+    shiftTimes: shiftTimes,
+    deadline: {
+      enabled: $('deadlineEnabled').checked,
+      daysBefore: parseInt($('deadlineDays').value, 10) || 0,
+      time: $('deadlineTime').value || '18:00'
+    },
+    announcement: $('announcementInput').value
+  };
+  api('saveSettings', data, '儲存設定中…').then(function (res) {
+    state.config = res.config;
+    renderAnnouncement();
+    var box = $('setSuccess');
+    box.textContent = '設定已儲存。';
+    box.style.display = 'block';
+    hideError('setError');
+  }).catch(function (err) { handleAuthError(err); showError('setError', err.message); });
+}
+
+function loadAudit() {
+  api('auditLog', { limit: 100 }, '載入操作紀錄中…').then(function (res) {
+    if (!res.logs.length) {
+      $('auditArea').innerHTML = '<div class="empty-state">尚無操作紀錄。</div>';
+      return;
+    }
+    $('auditArea').innerHTML = '<div class="table-wrap"><table><thead><tr>' +
+      '<th>時間</th><th>操作者</th><th>動作</th><th>內容</th></tr></thead><tbody>' +
+      res.logs.map(function (log) {
+        return '<tr><td>' + esc(log.time) + '</td><td>' + esc(log.operator) + '</td><td>' +
+          esc(log.action) + '</td><td style="white-space:normal">' + esc(log.content) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }).catch(function (err) {
+    $('auditArea').innerHTML = '<div class="empty-state">' + esc(err.message) + '</div>';
+  });
+}
+
+/* ================= 啟動 ================= */
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Enter') return;
+  if ($('loginView').style.display !== 'none') {
+    if (state.loginTab === 'interviewer') doInterviewerLogin();
+    else doAdminLogin();
+  }
+});
+init();
+</script>
+</body>
+</html>
