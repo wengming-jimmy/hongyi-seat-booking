@@ -259,10 +259,11 @@
         <div id="adminCreateHint" class="announcement" style="display:none">
           <b>首次使用：</b>尚未建立督導帳號，請在下方設定帳號與密碼完成建立。
         </div>
-        <label>督導帳號</label>
-        <input id="adAccount" autocomplete="username" placeholder="請輸入督導帳號">
-        <label>密碼</label>
-        <input id="adPassword" type="password" autocomplete="current-password" placeholder="請輸入密碼">
+        <p class="hint" id="adminLoginHint">督導請用督導帳號登入；督導名單中的帳號與密碼都是手機號碼。</p>
+        <label>督導帳號（手機號碼）</label>
+        <input id="adAccount" autocomplete="username" placeholder="請輸入督導帳號（手機號碼）">
+        <label>密碼（手機號碼）</label>
+        <input id="adPassword" type="password" autocomplete="current-password" placeholder="請輸入手機號碼">
         <div id="adminConfirmWrap" style="display:none">
           <label>再次輸入密碼</label>
           <input id="adPassword2" type="password" placeholder="再次輸入密碼確認">
@@ -317,6 +318,7 @@ var state = {
   selDate: '', selShift: '早班', seatData: null, pickedSeat: '',
   // 管理員
   interviewers: [],
+  supervisors: [],
   openEdit: { date: '', shift: '早班', checked: {}, booked: {}, disabled: {} },
   roster: { date: '', shift: '早班', list: [], openCount: 0 },
   settings: null
@@ -520,6 +522,7 @@ function switchLoginTab(tab) {
 function updateAdminFormMode() {
   var needCreate = !state.config.hasAdmin;
   $('adminCreateHint').style.display = needCreate ? 'block' : 'none';
+  $('adminLoginHint').style.display = needCreate ? 'none' : 'block';
   $('adminConfirmWrap').style.display = needCreate ? 'block' : 'none';
   $('adminLoginBtn').textContent = needCreate ? '建立督導帳號' : '督導登入';
 }
@@ -1409,6 +1412,17 @@ function renderSettingsPage() {
     '<div class="error-box" id="setError"></div>' +
     '<div class="success-box" id="setSuccess"></div>' +
     '<div id="settingsArea"><div class="empty-state">載入中…</div></div></div>' +
+    '<div class="card"><h2>督導名單</h2>' +
+    '<p class="hint">名單中的督導可用手機號碼當帳號與密碼登入後台。新增時帳號自動用手機號碼。</p>' +
+    '<div class="error-box" id="supError"></div>' +
+    '<div class="success-box" id="supSuccess"></div>' +
+    '<div class="row">' +
+      '<div><label>姓名</label><input id="supName" placeholder="例：王小明"></div>' +
+      '<div><label>手機號碼（即帳號與密碼）</label><input id="supPhone" inputmode="tel" placeholder="例：0912345678"></div>' +
+      '<div><label>職稱</label><input id="supTitle" placeholder="例：副協調長"></div>' +
+    '</div>' +
+    '<button class="btn block" onclick="addSupervisor()">新增督導</button>' +
+    '<div id="supList" style="margin-top:14px"><div class="empty-state">載入中…</div></div></div>' +
     '<div class="card"><h2>停用席次</h2>' +
     '<p class="hint">停用的席次（如舊主機、故障）不會被開放登記。點選席次切換停用狀態，儲存後生效。</p>' +
     '<div id="disabledArea"><div class="empty-state">載入中…</div></div>' +
@@ -1416,7 +1430,75 @@ function renderSettingsPage() {
     '<div class="card"><h2>操作紀錄</h2>' +
     '<div id="auditArea"><div class="empty-state">載入中…</div></div></div>';
   loadSettings();
+  loadSupervisors();
   loadAudit();
+}
+
+function supFeedback(msg, isError) {
+  if (isError) { showError('supError', msg); $('supSuccess').style.display = 'none'; }
+  else {
+    hideError('supError');
+    var box = $('supSuccess');
+    box.textContent = msg;
+    box.style.display = 'block';
+  }
+}
+
+function loadSupervisors() {
+  api('listSupervisors', {}, '載入督導名單中…').then(function (res) {
+    state.supervisors = res.supervisors;
+    if (!res.supervisors.length) {
+      $('supList').innerHTML = '<div class="empty-state">尚無督導名單，可在上方新增。</div>';
+      return;
+    }
+    $('supList').innerHTML = '<div class="table-wrap"><table><thead><tr>' +
+      '<th>姓名</th><th>職稱</th><th>帳號（手機）</th><th>狀態</th><th>操作</th>' +
+      '</tr></thead><tbody>' +
+      res.supervisors.map(function (sup) {
+        var badge = sup.status === '停用'
+          ? '<span class="badge red">停用</span>' : '<span class="badge green">啟用</span>';
+        return '<tr><td>' + esc(sup.name) + '</td><td>' + esc(sup.title) + '</td><td>' +
+          esc(sup.account) + '</td><td>' + badge + '</td>' +
+          '<td>' +
+          '<button class="link-btn" onclick="toggleSupervisorStatus(\'' + esc(sup.account) + '\',\'' + sup.status + '\')">' +
+            (sup.status === '停用' ? '啟用' : '停用') + '</button>' +
+          '<button class="link-btn" onclick="deleteSupervisor(\'' + esc(sup.account) + '\',\'' + esc(sup.name) + '\')">刪除</button>' +
+          '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }).catch(function (err) {
+    handleAuthError(err);
+    $('supList').innerHTML = '<div class="empty-state">' + esc(err.message) + '</div>';
+  });
+}
+
+function addSupervisor() {
+  var data = {
+    name: $('supName').value.trim(),
+    phone: $('supPhone').value.trim(),
+    title: $('supTitle').value.trim()
+  };
+  if (!data.name || !data.phone) {
+    supFeedback('姓名與手機號碼都要填', true); return;
+  }
+  api('addSupervisor', data, '新增中…').then(function () {
+    supFeedback('已新增督導 ' + data.name + '（帳號與密碼都是 ' + data.phone + '）');
+    $('supName').value = ''; $('supPhone').value = ''; $('supTitle').value = '';
+    loadSupervisors();
+  }).catch(function (err) { handleAuthError(err); supFeedback(err.message, true); });
+}
+
+function toggleSupervisorStatus(account, status) {
+  var next = status === '停用' ? '啟用' : '停用';
+  api('updateSupervisor', { account: account, status: next }, '更新中…')
+    .then(function () { supFeedback('督導帳號 ' + account + ' 已' + next); loadSupervisors(); })
+    .catch(function (err) { handleAuthError(err); supFeedback(err.message, true); });
+}
+
+function deleteSupervisor(account, name) {
+  if (!confirm('確定要刪除督導 ' + name + '（' + account + '）嗎？刪除後該帳號無法再登入後台。')) return;
+  api('deleteSupervisor', { account: account }, '刪除中…')
+    .then(function () { supFeedback('已刪除督導 ' + name); loadSupervisors(); })
+    .catch(function (err) { handleAuthError(err); supFeedback(err.message, true); });
 }
 
 function loadSettings() {

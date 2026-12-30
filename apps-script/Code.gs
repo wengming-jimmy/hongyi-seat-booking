@@ -24,6 +24,7 @@ var SEATS = [
 ];
 var SHEET = {
   settings: '設定',
+  supervisors: '督導',
   interviewers: '訪員',
   openSeats: '開放席次',
   bookings: '登記',
@@ -84,6 +85,10 @@ function dispatch(action, token, data) {
     case 'dashboard': return dashboard();
     case 'getOpenSeats': return getOpenSeats(data);
     case 'setOpenSeats': return setOpenSeats(user, data);
+    case 'listSupervisors': return listSupervisors();
+    case 'addSupervisor': return addSupervisor(user, data);
+    case 'updateSupervisor': return updateSupervisor(user, data);
+    case 'deleteSupervisor': return deleteSupervisor(user, data);
     case 'listInterviewers': return listInterviewers();
     case 'addInterviewer': return addInterviewer(user, data);
     case 'updateInterviewer': return updateInterviewer(user, data);
@@ -254,10 +259,31 @@ function shiftTimesOf(map) {
   };
 }
 
+/** 督導名單 rows；「督導」工作表不存在時回傳 []（舊試算表相容） */
+function supervisorRows() {
+  if (!ss().getSheetByName(SHEET.supervisors)) return [];
+  return readTable(SHEET.supervisors);
+}
+
+function findSupervisor(account) {
+  var rows = supervisorRows();
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i]['帳號']).trim() === String(account).trim()) return rows[i];
+  }
+  return null;
+}
+
+function hasActiveSupervisor() {
+  return supervisorRows().some(function (r) {
+    return String(r['帳號'] || '').trim() &&
+      String(r['狀態'] || '啟用').trim() !== '停用';
+  });
+}
+
 function configData() {
   var map = getSettingsMap();
   return {
-    hasAdmin: !!String(map['管理員帳號'] || '').trim(),
+    hasAdmin: !!String(map['管理員帳號'] || '').trim() || hasActiveSupervisor(),
     announcement: String(map['公告'] || ''),
     shiftTimes: shiftTimesOf(map),
     deadline: parseDeadline(map['截止設定'])
@@ -365,9 +391,8 @@ function logout(token) {
 
 function setupAdmin(data) {
   requireFields(data, ['account', 'password']);
-  var map = getSettingsMap();
-  if (String(map['管理員帳號'] || '').trim()) {
-    throw new Error('管理員帳號已建立，請直接登入');
+  if (configData().hasAdmin) {
+    throw new Error('督導帳號已建立，請直接登入');
   }
   var account = String(data.account).trim();
   if (String(data.password).length < 4) throw new Error('密碼至少 4 個字元');
@@ -380,10 +405,32 @@ function setupAdmin(data) {
 
 function adminLogin(data) {
   requireFields(data, ['account', 'password']);
+  var account = String(data.account).trim();
+  // 1) 先查督導名單（帳號＝手機號碼、密碼＝手機號碼，比照訪員）
+  var sup = findSupervisor(account);
+  if (sup) {
+    if (normalizePhone(sup['手機']) !== normalizePhone(data.password)) {
+      throw new Error('帳號或密碼（手機號碼）錯誤');
+    }
+    if (String(sup['狀態'] || '啟用').trim() === '停用') {
+      throw new Error('此督導帳號已停用，請聯絡管理員');
+    }
+    var supUser = {
+      role: 'admin',
+      account: String(sup['帳號']).trim(),
+      name: String(sup['姓名'] || '').trim() || '督導'
+    };
+    logAudit(supUser.name + '（' + supUser.account + '）', '督導登入', '');
+    return { ok: true, token: createSession(supUser), user: supUser, config: configData() };
+  }
+  // 2) 再走設定表的單一管理員（舊方式，相容既有部署）
   var map = getSettingsMap();
   var adminAccount = String(map['管理員帳號'] || '').trim();
-  if (!adminAccount) throw new Error('尚未建立管理員帳號，請先建立');
-  if (String(data.account).trim() !== adminAccount ||
+  if (!adminAccount) {
+    if (supervisorRows().length) throw new Error('帳號或密碼（手機號碼）錯誤');
+    throw new Error('尚未建立管理員帳號，請先建立');
+  }
+  if (account !== adminAccount ||
       sha256(data.password) !== String(map['管理員密碼雜湊'] || '')) {
     throw new Error('帳號或密碼錯誤');
   }
@@ -891,6 +938,81 @@ function importInterviewers(user, data) {
   });
   logAudit(user.account, '批次匯入訪員', '新增 ' + added + ' 人，跳過 ' + skipped.length + ' 筆');
   return { ok: true, added: added, skipped: skipped };
+}
+
+/* ---- 督導名單 ---- */
+
+function supervisorToObj(r) {
+  return {
+    account: String(r['帳號'] || '').trim(),
+    name: String(r['姓名'] || '').trim(),
+    phone: normalizePhone(r['手機']),
+    title: String(r['職稱'] || '').trim(),
+    status: String(r['狀態'] || '啟用').trim() || '啟用',
+    createdAt: r['建立時間'] instanceof Date
+      ? Utilities.formatDate(r['建立時間'], TZ, 'yyyy-MM-dd HH:mm:ss')
+      : String(r['建立時間'] || '')
+  };
+}
+
+function listSupervisors() {
+  var list = supervisorRows().map(supervisorToObj)
+    .sort(function (a, b) { return a.account < b.account ? -1 : 1; });
+  return { ok: true, supervisors: list };
+}
+
+/** 新增督導：data { name, phone, title?, account? }，帳號預設＝手機號碼 */
+function addSupervisor(user, data) {
+  requireFields(data, ['name', 'phone']);
+  var phone = normalizePhone(data.phone);
+  var account = data.account ? String(data.account).trim() : phone;
+  if (!account) throw new Error('缺少必填欄位：account');
+  if (findSupervisor(account)) throw new Error('督導帳號 ' + account + ' 已存在');
+  appendRow(SHEET.supervisors, [
+    account, String(data.name).trim(), phone,
+    String(data.title || '').trim(), '啟用', nowStr()
+  ]);
+  logAudit(user.account, '新增督導', data.name + '（' + account + '）');
+  return { ok: true };
+}
+
+/** 編輯督導：data { account, name?, phone?, title?, status?, newAccount? } */
+function updateSupervisor(user, data) {
+  requireFields(data, ['account']);
+  var row = findSupervisor(data.account);
+  if (!row) throw new Error('找不到督導：' + data.account);
+  var newAccount = data.newAccount ? String(data.newAccount).trim() : String(row['帳號']).trim();
+  if (newAccount !== String(row['帳號']).trim() && findSupervisor(newAccount)) {
+    throw new Error('督導帳號 ' + newAccount + ' 已存在');
+  }
+  if (data.status !== undefined) {
+    if (['啟用', '停用'].indexOf(data.status) < 0) throw new Error('狀態錯誤');
+    if (data.status === '停用' && String(row['帳號']).trim() === user.account) {
+      throw new Error('不能停用自己的督導帳號');
+    }
+  }
+  if (data.name !== undefined) setCell(SHEET.supervisors, row._row, 2, String(data.name).trim());
+  if (data.phone !== undefined) setCell(SHEET.supervisors, row._row, 3, normalizePhone(data.phone));
+  if (data.title !== undefined) setCell(SHEET.supervisors, row._row, 4, String(data.title).trim());
+  if (data.status !== undefined) setCell(SHEET.supervisors, row._row, 5, data.status);
+  if (newAccount !== String(row['帳號']).trim()) {
+    setCell(SHEET.supervisors, row._row, 1, newAccount);
+  }
+  logAudit(user.account, '編輯督導', newAccount);
+  return { ok: true };
+}
+
+function deleteSupervisor(user, data) {
+  requireFields(data, ['account']);
+  var row = findSupervisor(data.account);
+  if (!row) throw new Error('找不到督導：' + data.account);
+  if (String(row['帳號']).trim() === user.account) {
+    throw new Error('不能刪除自己的督導帳號');
+  }
+  var name = String(row['姓名'] || '');
+  deleteRow(SHEET.supervisors, row._row);
+  logAudit(user.account, '刪除督導', name + '（' + data.account + '）');
+  return { ok: true };
 }
 
 /* ---- 代登記 / 名單 / 簽到管理 ---- */
