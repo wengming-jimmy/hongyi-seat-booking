@@ -198,6 +198,13 @@
   .footer-note{text-align:center; color:var(--muted); font-size:12px; margin-top:20px; line-height:1.8;}
   .link-btn{background:none; border:none; color:var(--red); cursor:pointer; font-size:14px;
     text-decoration:underline; font-family:inherit; padding:4px;}
+  table.report{min-width:900px; font-size:13px;}
+  table.report th,table.report td{text-align:center; padding:7px 5px;}
+  table.report td.name,table.report th.name{text-align:left; white-space:nowrap;}
+  table.report tfoot td{font-weight:700; background:#fdf1e3; color:var(--red-dark);}
+  table.report .seatmark{color:var(--green); font-weight:700;}
+  table.report .diff-neg{color:var(--red-bright); font-weight:700;}
+  table.report .diff-pos{color:var(--green); font-weight:700;}
   @media (max-width:560px){
     header h1{font-size:19px;}
     .cal-day{min-height:50px;} .cal-day .d{font-size:15px;}
@@ -248,10 +255,11 @@
       </div>
 
       <div id="interviewerLoginForm">
-        <label>帳號</label>
-        <input id="ivAccount" autocomplete="username" placeholder="請輸入訪員帳號">
-        <label>密碼（手機號碼）</label>
-        <input id="ivPassword" type="password" autocomplete="current-password" placeholder="請輸入手機號碼">
+        <p class="hint">訪員帳號請輸入<b>姓名</b>，密碼預設 <b>1234</b>（若督導已幫你改密碼，請用新密碼）。</p>
+        <label>帳號（姓名）</label>
+        <input id="ivAccount" autocomplete="username" placeholder="請輸入姓名">
+        <label>密碼（預設 1234）</label>
+        <input id="ivPassword" type="password" autocomplete="current-password" placeholder="請輸入密碼，預設 1234">
         <button class="btn block" onclick="doInterviewerLogin()">登入登記</button>
       </div>
 
@@ -299,12 +307,16 @@
 /* ================= 基本設定與狀態 ================= */
 var SHIFTS = ['早班', '午班', '晚班'];
 var ZONES = {
-  'A': ['A11','A12','A13','A14','A15','A16','A17','A21','A22','A23','A24','A25','A26','A27','A28','A29'],
-  'B': ['B11','B12','B13','B14','B15','B16','B17','B18','B19','B21','B22','B23','B24','B25','B26','B27','B28','B29'],
-  'C': ['C11','C12','C13','C14','C15','C16','C17','C18','C19','C21','C22','C23','C24','C25','C26','C27'],
-  'D': ['D11','D12','D13','D14','D15','D16','D17','D18','D19','D20']
+  'A': ['A1','A2','A3','A4','A5','A6'],
+  'B': ['B1','B2','B3','B4','B5','B6'],
+  'C': ['C1','C2','C3','C4','C5','C6'],
+  'D': ['D1','D2','D3','D4','D5','D6'],
+  'E': ['E1','E2','E3','E4','E5'],
+  'F': ['F1','F2','F3','F4'],
+  'G': ['G1','G2','G3','G4'],
+  'H': ['H1','H2','H3','H4']
 };
-var ALL_SEATS = [].concat(ZONES.A, ZONES.B, ZONES.C, ZONES.D);
+var ALL_SEATS = Object.keys(ZONES).reduce(function (acc, z) { return acc.concat(ZONES[z]); }, []);
 
 var state = {
   apiUrl: '',
@@ -321,6 +333,7 @@ var state = {
   supervisors: [],
   openEdit: { date: '', shift: '早班', checked: {}, booked: {}, disabled: {} },
   roster: { date: '', shift: '早班', list: [], openCount: 0 },
+  reportWeekly: null, reportPayroll: null, reportStatusLevel: '',
   settings: null
 };
 
@@ -480,7 +493,7 @@ function renderAnnouncement() {
 function renderTabs() {
   var tabs = state.user.role === 'admin'
     ? [['dashboard', '儀表板'], ['openSeats', '開放席次'], ['interviewers', '訪員名單'],
-       ['roster', '當日名單'], ['stats', '班數統計'], ['settings', '系統設定']]
+       ['roster', '當日名單'], ['stats', '班數統計'], ['reports', '報表'], ['settings', '系統設定']]
     : [['booking', '登記席次'], ['myBookings', '我的登記']];
   $('mainTabs').innerHTML = tabs.map(function (t) {
     return '<button class="tab' + (state.page === t[0] ? ' active' : '') +
@@ -503,6 +516,7 @@ function renderPage() {
     interviewers: renderInterviewersPage,
     roster: renderRosterPage,
     stats: renderStatsPage,
+    reports: renderReportsPage,
     settings: renderSettingsPage
   };
   (renderers[state.page] || renderBookingPage)();
@@ -539,7 +553,7 @@ function doInterviewerLogin() {
   hideError('loginError');
   var account = $('ivAccount').value.trim();
   var password = $('ivPassword').value.trim();
-  if (!account || !password) { showError('loginError', '請輸入帳號與密碼（手機號碼）'); return; }
+  if (!account || !password) { showError('loginError', '請輸入姓名與密碼（預設 1234）'); return; }
   api('interviewerLogin', { account: account, password: password }, '登入中…')
     .then(afterLogin)
     .catch(function (err) { showError('loginError', err.message); });
@@ -1061,17 +1075,28 @@ function saveOpenSeats() {
 function renderInterviewersPage() {
   $('pageContent').innerHTML =
     '<div class="card"><h2>新增訪員</h2>' +
+    '<p class="hint">登入帳號自動用姓名，密碼預設 1234（可自行改）。</p>' +
     '<div class="row">' +
-      '<div><label>姓名</label><input id="newName" placeholder="例：王小明"></div>' +
-      '<div><label>登入帳號</label><input id="newAccount" placeholder="例：ming01"></div>' +
-      '<div><label>手機號碼（即密碼）</label><input id="newPhone" inputmode="tel" placeholder="例：0912345678"></div>' +
+      '<div><label>姓名（即登入帳號）</label><input id="newName" placeholder="例：王小明"></div>' +
+      '<div><label>密碼</label><input id="newPassword" value="1234"></div>' +
+      '<div><label>訪編</label><input id="newCode" placeholder="例：101"></div>' +
+      '<div><label>等級</label><input id="newLevel" placeholder="例：A"></div>' +
+    '</div>' +
+    '<div class="row">' +
+      '<div><label>手機</label><input id="newPhone" inputmode="tel" placeholder="例：0912345678"></div>' +
+      '<div><label>時薪（平日）</label><input id="newRateWeekday" type="number" min="0" placeholder="例：200"></div>' +
+      '<div><label>時薪（假日）</label><input id="newRateHoliday" type="number" min="0" placeholder="例：240"></div>' +
+      '<div><label>應排班次（每週）</label><input id="newExpected" type="number" min="0" placeholder="例：5"></div>' +
+      '<div><label>語言</label><input id="newLanguage" placeholder="例：國語/台語"></div>' +
     '</div>' +
     '<div class="error-box" id="ivError"></div>' +
     '<div class="success-box" id="ivSuccess"></div>' +
     '<button class="btn block" onclick="addInterviewer()">新增訪員</button>' +
     '<h3>批次匯入</h3>' +
-    '<p class="hint">每行一位，格式：姓名,帳號,手機（可用 Excel 複製貼上，Tab 分隔也可以）。重複帳號會自動跳過。</p>' +
-    '<textarea id="importText" placeholder="王小明,ming01,0912345678&#10;陳小華,hua02,0987654321"></textarea>' +
+    '<p class="hint">每行一位，格式：<b>姓名,密碼,訪編,等級</b>（密碼、訪編、等級可省略，' +
+    '只寫姓名也可以，密碼省略預設 1234；可用 Excel 複製貼上，Tab 分隔也可以）。' +
+    '帳號＝姓名，重複姓名會自動跳過。</p>' +
+    '<textarea id="importText" placeholder="王小明,1234,101,A&#10;陳小華&#10;林小英,1234,103,B"></textarea>' +
     '<button class="btn gold block" onclick="importInterviewers()">批次匯入</button>' +
     '</div>' +
     '<div class="card"><h2>訪員名單</h2><div id="ivList"><div class="empty-state">載入中…</div></div></div>';
@@ -1086,13 +1111,17 @@ function loadInterviewers() {
       return;
     }
     $('ivList').innerHTML = '<div class="table-wrap"><table><thead><tr>' +
-      '<th>姓名</th><th>帳號</th><th>手機（密碼）</th><th>狀態</th><th>操作</th>' +
+      '<th>訪編</th><th>姓名（帳號）</th><th>等級</th><th>時薪平/假</th><th>應排</th>' +
+      '<th>語言</th><th>狀態</th><th>操作</th>' +
       '</tr></thead><tbody>' +
       res.interviewers.map(function (iv) {
         var badge = iv.status === '停用'
           ? '<span class="badge red">停用</span>' : '<span class="badge green">啟用</span>';
-        return '<tr><td>' + esc(iv.name) + '</td><td>' + esc(iv.account) + '</td><td>' +
-          esc(iv.phone) + '</td><td>' + badge + '</td>' +
+        return '<tr><td>' + esc(iv.code || '—') + '</td><td>' + esc(iv.name) + '</td>' +
+          '<td>' + esc(iv.level || '—') + '</td>' +
+          '<td>' + (iv.rateWeekday || '—') + ' / ' + (iv.rateHoliday || '—') + '</td>' +
+          '<td>' + (iv.expected === '' ? '—' : iv.expected) + '</td>' +
+          '<td>' + esc(iv.language || '—') + '</td><td>' + badge + '</td>' +
           '<td>' +
           '<button class="link-btn" onclick="editInterviewer(\'' + esc(iv.account) + '\')">編輯</button>' +
           '<button class="link-btn" onclick="toggleInterviewerStatus(\'' + esc(iv.account) + '\',\'' + iv.status + '\')">' +
@@ -1119,15 +1148,21 @@ function ivFeedback(msg, isError) {
 function addInterviewer() {
   var data = {
     name: $('newName').value.trim(),
-    account: $('newAccount').value.trim(),
-    phone: $('newPhone').value.trim()
+    password: $('newPassword').value.trim() || '1234',
+    code: $('newCode').value.trim(),
+    level: $('newLevel').value.trim(),
+    phone: $('newPhone').value.trim(),
+    rateWeekday: $('newRateWeekday').value,
+    rateHoliday: $('newRateHoliday').value,
+    expected: $('newExpected').value,
+    language: $('newLanguage').value.trim()
   };
-  if (!data.name || !data.account || !data.phone) {
-    ivFeedback('姓名、帳號、手機都要填', true); return;
-  }
+  if (!data.name) { ivFeedback('姓名要填（姓名就是登入帳號）', true); return; }
   api('addInterviewer', data, '新增中…').then(function () {
-    ivFeedback('已新增訪員 ' + data.name + '（' + data.account + '）');
-    $('newName').value = ''; $('newAccount').value = ''; $('newPhone').value = '';
+    ivFeedback('已新增訪員 ' + data.name + '（帳號＝姓名，密碼 ' + data.password + '）');
+    ['newName', 'newCode', 'newLevel', 'newPhone', 'newRateWeekday',
+     'newRateHoliday', 'newExpected', 'newLanguage'].forEach(function (id) { $(id).value = ''; });
+    $('newPassword').value = '1234';
     loadInterviewers();
   }).catch(function (err) { handleAuthError(err); ivFeedback(err.message, true); });
 }
@@ -1151,24 +1186,44 @@ function findIv(account) {
 function editInterviewer(account) {
   var iv = findIv(account);
   if (!iv) return;
-  var name = prompt('姓名', iv.name);
-  if (name === null) return;
-  var phone = prompt('手機號碼（即登入密碼）', iv.phone);
-  if (phone === null) return;
-  api('updateInterviewer', { account: account, name: name.trim(), phone: phone.trim() }, '儲存中…')
-    .then(function () { ivFeedback('已更新 ' + name); loadInterviewers(); })
+  var fields = [
+    ['姓名', 'name', iv.name],
+    ['密碼（預設 1234）', 'password', iv.password || '1234'],
+    ['訪編', 'code', iv.code || ''],
+    ['等級', 'level', iv.level || ''],
+    ['手機', 'phone', iv.phone || ''],
+    ['時薪（平日）', 'rateWeekday', iv.rateWeekday || ''],
+    ['時薪（假日）', 'rateHoliday', iv.rateHoliday || ''],
+    ['應排班次（每週）', 'expected', iv.expected === '' ? '' : iv.expected],
+    ['語言', 'language', iv.language || ''],
+    ['績效', 'performance', iv.performance || ''],
+    ['品質', 'quality', iv.quality || ''],
+    ['開放題', 'openEnded', iv.openEnded || ''],
+    ['狀況備註', 'note', iv.note || '']
+  ];
+  var data = { account: account };
+  for (var i = 0; i < fields.length; i++) {
+    var v = prompt(fields[i][0], fields[i][2]);
+    if (v === null) return;
+    data[fields[i][1]] = v.trim();
+  }
+  if (!data.name) { ivFeedback('姓名不能空白', true); return; }
+  // 姓名改了，帳號跟著改（帳號＝姓名）
+  if (data.name !== account) data.newAccount = data.name;
+  api('updateInterviewer', data, '儲存中…')
+    .then(function () { ivFeedback('已更新 ' + data.name); loadInterviewers(); })
     .catch(function (err) { handleAuthError(err); ivFeedback(err.message, true); });
 }
 
 function toggleInterviewerStatus(account, status) {
   var next = status === '停用' ? '啟用' : '停用';
   api('updateInterviewer', { account: account, status: next }, '更新中…')
-    .then(function () { ivFeedback('帳號 ' + account + ' 已' + next); loadInterviewers(); })
+    .then(function () { ivFeedback(account + ' 已' + next); loadInterviewers(); })
     .catch(function (err) { handleAuthError(err); ivFeedback(err.message, true); });
 }
 
 function deleteInterviewer(account, name) {
-  if (!confirm('確定要刪除訪員 ' + name + '（' + account + '）嗎？既有登記紀錄會保留。')) return;
+  if (!confirm('確定要刪除訪員 ' + name + ' 嗎？既有登記紀錄會保留。')) return;
   api('deleteInterviewer', { account: account }, '刪除中…')
     .then(function () { ivFeedback('已刪除 ' + name); loadInterviewers(); })
     .catch(function (err) { handleAuthError(err); ivFeedback(err.message, true); });
@@ -1220,8 +1275,8 @@ function fillProxyInterviewers() {
   var active = state.interviewers.filter(function (iv) { return iv.status !== '停用'; });
   sel.innerHTML = active.length
     ? active.map(function (iv) {
-        return '<option value="' + esc(iv.account) + '">' + esc(iv.name) +
-          '（' + esc(iv.account) + '）</option>';
+        return '<option value="' + esc(iv.account) + '">' +
+          (iv.code ? esc(iv.code) + ' ' : '') + esc(iv.name) + '</option>';
       }).join('')
     : '<option value="">（尚無啟用中的訪員）</option>';
 }
@@ -1405,6 +1460,291 @@ function exportStatsCsv() {
   downloadCsv('班數統計_' + res.label + '.csv', rows);
 }
 
+/* ================= 管理員：報表 ================= */
+function mondayOf(dateStr) {
+  var p = dateStr.split('-');
+  var d = new Date(+p[0], +p[1] - 1, +p[2]);
+  var dow = d.getDay(); // 0=日
+  var diff = dow === 0 ? -6 : 1 - dow;
+  return addDaysStr(dateStr, diff);
+}
+function money(n) {
+  return Number(n || 0).toLocaleString('zh-TW');
+}
+
+function renderReportsPage() {
+  var start = mondayOf(todayLocal());
+  var month = todayLocal().slice(0, 7);
+  $('pageContent').innerHTML =
+    '<div class="card"><h2>週排班表</h2>' +
+    '<div class="row no-print">' +
+      '<div><label>起始日（往後 7 天，預設本週一）</label>' +
+      '<input type="date" id="repWeekStart" value="' + start + '"></div>' +
+      '<div><label>&nbsp;</label><button class="btn gold" style="width:100%" ' +
+      'onclick="loadWeekly()">查詢</button></div>' +
+    '</div>' +
+    '<div class="error-box" id="repWeekError"></div>' +
+    '<div id="repWeekArea"><div class="empty-state">載入中…</div></div>' +
+    '<div class="row no-print" style="margin-top:12px">' +
+      '<button class="btn ghost small" onclick="exportWeeklyCsv()">匯出 CSV</button>' +
+      '<button class="btn ghost small" onclick="window.print()">列印週排班表</button>' +
+    '</div></div>' +
+
+    '<div class="card"><h2>薪資成本報表</h2>' +
+    '<p class="hint">以到班簽到班次計薪；假日＝週六、週日。時數依班別時間' +
+    '（預設早 10:00-12:00、午 13:00-17:00、晚 18:00-22:00，可在系統設定調整），' +
+    '未簽到不計薪。</p>' +
+    '<div class="row no-print">' +
+      '<div><label>月份</label><input type="month" id="repPayMonth" value="' + month + '"></div>' +
+      '<div><label>&nbsp;</label><button class="btn gold" style="width:100%" ' +
+      'onclick="loadPayroll()">查詢</button></div>' +
+    '</div>' +
+    '<div class="error-box" id="repPayError"></div>' +
+    '<div id="repPayArea"><div class="empty-state">載入中…</div></div>' +
+    '<div class="row no-print" style="margin-top:12px">' +
+      '<button class="btn ghost small" onclick="exportPayrollCsv()">匯出 CSV</button>' +
+      '<button class="btn ghost small" onclick="window.print()">列印薪資報表</button>' +
+    '</div></div>' +
+
+    '<div class="card"><h2>訪員狀態表</h2>' +
+    '<div class="row no-print">' +
+      '<div><label>依等級篩選</label><select id="repLevelFilter" ' +
+      'onchange="renderStatusTable()"><option value="">全部等級</option></select></div>' +
+      '<div><label>&nbsp;</label><button class="btn ghost" style="width:100%" ' +
+      'onclick="exportStatusCsv()">匯出 CSV</button></div>' +
+    '</div>' +
+    '<div class="error-box" id="repStatusError"></div>' +
+    '<div id="repStatusArea"><div class="empty-state">載入中…</div></div></div>';
+  loadWeekly();
+  loadPayroll();
+  loadStatusReport();
+}
+
+/* ---- 週排班表 ---- */
+function loadWeekly() {
+  var start = $('repWeekStart').value || mondayOf(todayLocal());
+  api('weeklySchedule', { startDate: start }, '產生週排班表中…').then(function (res) {
+    state.reportWeekly = res;
+    renderWeeklyTable();
+  }).catch(function (err) {
+    handleAuthError(err);
+    showError('repWeekError', err.message);
+  });
+}
+
+function renderWeeklyTable() {
+  var res = state.reportWeekly;
+  if (!res) return;
+  if (!res.rows.length) {
+    $('repWeekArea').innerHTML = '<div class="empty-state">尚無訪員資料。</div>';
+    return;
+  }
+  var head1 = '<tr><th class="name" rowspan="2">訪編</th><th class="name" rowspan="2">姓名</th>' +
+    res.dates.map(function (d) {
+      return '<th colspan="3">' + d.slice(5) + '（週' + weekdayName(d) + '）</th>';
+    }).join('') +
+    '<th rowspan="2">總班數</th><th rowspan="2">應排</th><th rowspan="2">差異</th></tr>';
+  var head2 = '<tr>' + res.dates.map(function () {
+    return '<th>早</th><th>午</th><th>晚</th>';
+  }).join('') + '</tr>';
+  var body = res.rows.map(function (person) {
+    var cells = res.dates.map(function (d) {
+      return SHIFTS.map(function (shift) {
+        var seat = person.cells[d] && person.cells[d][shift];
+        return '<td>' + (seat ? '<span class="seatmark">○ ' + esc(seat) + '</span>' : '') + '</td>';
+      }).join('');
+    }).join('');
+    var diff = person.diff === null || person.diff === undefined ? '—'
+      : '<span class="' + (person.diff < 0 ? 'diff-neg' : person.diff > 0 ? 'diff-pos' : '') + '">' +
+        (person.diff > 0 ? '+' : '') + person.diff + '</span>';
+    return '<tr><td class="name">' + esc(person.code || '—') + '</td>' +
+      '<td class="name">' + esc(person.name) + '</td>' + cells +
+      '<td><b>' + person.total + '</b></td>' +
+      '<td>' + (person.expected === '' ? '—' : person.expected) + '</td>' +
+      '<td>' + diff + '</td></tr>';
+  }).join('');
+  var foot = '<tr><td class="name" colspan="2">席次數</td>' +
+    res.dates.map(function (d) {
+      return SHIFTS.map(function (shift) {
+        return '<td>' + res.totals[d][shift] + '</td>';
+      }).join('');
+    }).join('') + '<td colspan="3"></td></tr>';
+  $('repWeekArea').innerHTML =
+    '<h3>' + res.startDate + ' ～ ' + res.endDate + ' 週排班表</h3>' +
+    '<div class="table-wrap"><table class="report"><thead>' + head1 + head2 +
+    '</thead><tbody>' + body + '</tbody><tfoot>' + foot + '</tfoot></table></div>' +
+    '<p class="hint">○＝已登記，後面是席次號碼；差異＝總班數－應排（負數表示排得比應排少）。</p>';
+}
+
+function exportWeeklyCsv() {
+  var res = state.reportWeekly;
+  if (!res) return;
+  var head = ['訪編', '姓名'];
+  res.dates.forEach(function (d) {
+    SHIFTS.forEach(function (shift) {
+      head.push(d + '（週' + weekdayName(d) + '）' + shift);
+    });
+  });
+  head.push('總班數', '應排', '差異');
+  var rows = [head];
+  res.rows.forEach(function (person) {
+    var row = [person.code, person.name];
+    res.dates.forEach(function (d) {
+      SHIFTS.forEach(function (shift) {
+        var seat = person.cells[d] && person.cells[d][shift];
+        row.push(seat ? '○' + seat : '');
+      });
+    });
+    row.push(person.total, person.expected,
+      person.diff === null || person.diff === undefined ? '' : person.diff);
+    rows.push(row);
+  });
+  var foot = ['', '席次數'];
+  res.dates.forEach(function (d) {
+    SHIFTS.forEach(function (shift) { foot.push(res.totals[d][shift]); });
+  });
+  rows.push(foot);
+  downloadCsv('週排班表_' + res.startDate + '.csv', rows);
+}
+
+/* ---- 薪資成本報表 ---- */
+function loadPayroll() {
+  var month = $('repPayMonth').value || todayLocal().slice(0, 7);
+  api('payrollReport', { month: month }, '產生薪資報表中…').then(function (res) {
+    state.reportPayroll = res;
+    renderPayrollTable();
+  }).catch(function (err) {
+    handleAuthError(err);
+    showError('repPayError', err.message);
+  });
+}
+
+function renderPayrollTable() {
+  var res = state.reportPayroll;
+  if (!res) return;
+  if (!res.rows.length) {
+    $('repPayArea').innerHTML = '<div class="empty-state">尚無訪員資料。</div>';
+    return;
+  }
+  var head = '<tr><th class="name">訪編</th><th class="name">姓名</th><th>等級</th>' +
+    '<th>時薪平/假</th><th>平日班數</th><th>平日時數</th><th>平日薪資</th>' +
+    '<th>假日班數</th><th>假日時數</th><th>假日薪資</th>' +
+    '<th>未到</th><th>請假</th><th>薪資小計</th></tr>';
+  var body = res.rows.map(function (person) {
+    return '<tr><td class="name">' + esc(person.code || '—') + '</td>' +
+      '<td class="name">' + esc(person.name) + '</td>' +
+      '<td>' + esc(person.level || '—') + '</td>' +
+      '<td>' + (person.rateWeekday || '—') + ' / ' + (person.rateHoliday || '—') + '</td>' +
+      '<td>' + person.weekdayShifts + '</td><td>' + person.weekdayHours + '</td>' +
+      '<td>' + money(person.weekdayPay) + '</td>' +
+      '<td>' + person.holidayShifts + '</td><td>' + person.holidayHours + '</td>' +
+      '<td>' + money(person.holidayPay) + '</td>' +
+      '<td>' + person.absent + '</td><td>' + person.leave + '</td>' +
+      '<td><b>' + money(person.totalPay) + '</b></td></tr>';
+  }).join('');
+  var g = res.grand;
+  var foot = '<tr><td class="name" colspan="4">總計</td>' +
+    '<td>' + g.weekdayShifts + '</td><td>' + g.weekdayHours + '</td>' +
+    '<td>' + money(g.weekdayPay) + '</td>' +
+    '<td>' + g.holidayShifts + '</td><td>' + g.holidayHours + '</td>' +
+    '<td>' + money(g.holidayPay) + '</td>' +
+    '<td>' + g.absent + '</td><td>' + g.leave + '</td>' +
+    '<td>' + money(g.totalPay) + '</td></tr>';
+  $('repPayArea').innerHTML =
+    '<h3>' + esc(res.month) + ' 薪資成本（班別時間：早 ' + esc(res.shiftTimes['早班']) +
+    '、午 ' + esc(res.shiftTimes['午班']) + '、晚 ' + esc(res.shiftTimes['晚班']) + '）</h3>' +
+    '<div class="table-wrap"><table class="report"><thead>' + head +
+    '</thead><tbody>' + body + '</tbody><tfoot>' + foot + '</tfoot></table></div>';
+}
+
+function exportPayrollCsv() {
+  var res = state.reportPayroll;
+  if (!res) return;
+  var rows = [['月份', '訪編', '姓名', '等級', '時薪平', '時薪假',
+    '平日班數', '平日時數', '平日薪資', '假日班數', '假日時數', '假日薪資',
+    '登記班數', '到班班數', '未到', '請假', '薪資小計']];
+  res.rows.forEach(function (person) {
+    rows.push([res.month, person.code, person.name, person.level,
+      person.rateWeekday, person.rateHoliday,
+      person.weekdayShifts, person.weekdayHours, person.weekdayPay,
+      person.holidayShifts, person.holidayHours, person.holidayPay,
+      person.booked, person.attended, person.absent, person.leave, person.totalPay]);
+  });
+  var g = res.grand;
+  rows.push([res.month, '', '總計', '', '', '',
+    g.weekdayShifts, g.weekdayHours, g.weekdayPay,
+    g.holidayShifts, g.holidayHours, g.holidayPay,
+    g.booked, g.attended, g.absent, g.leave, g.totalPay]);
+  downloadCsv('薪資成本報表_' + res.month + '.csv', rows);
+}
+
+/* ---- 訪員狀態表 ---- */
+function loadStatusReport() {
+  api('listInterviewers', {}, '載入訪員狀態中…').then(function (res) {
+    state.interviewers = res.interviewers;
+    var levels = [];
+    res.interviewers.forEach(function (iv) {
+      if (iv.level && levels.indexOf(iv.level) < 0) levels.push(iv.level);
+    });
+    levels.sort();
+    var sel = $('repLevelFilter');
+    if (sel) {
+      sel.innerHTML = '<option value="">全部等級</option>' + levels.map(function (lv) {
+        return '<option' + (state.reportStatusLevel === lv ? ' selected' : '') +
+          ' value="' + esc(lv) + '">' + esc(lv) + '</option>';
+      }).join('');
+    }
+    renderStatusTable();
+  }).catch(function (err) {
+    handleAuthError(err);
+    showError('repStatusError', err.message);
+  });
+}
+
+function statusRows() {
+  var level = state.reportStatusLevel || '';
+  return (state.interviewers || []).filter(function (iv) {
+    return !level || iv.level === level;
+  });
+}
+
+function renderStatusTable() {
+  var sel = $('repLevelFilter');
+  if (sel) state.reportStatusLevel = sel.value;
+  var rows = statusRows();
+  if (!rows.length) {
+    $('repStatusArea').innerHTML = '<div class="empty-state">此等級尚無訪員資料。</div>';
+    return;
+  }
+  $('repStatusArea').innerHTML =
+    '<div class="table-wrap"><table class="report"><thead><tr>' +
+    '<th class="name">訪編</th><th class="name">姓名</th><th>等級</th><th>績效</th>' +
+    '<th>品質</th><th>開放題</th><th>語言</th><th>狀況</th><th>狀態</th>' +
+    '</tr></thead><tbody>' +
+    rows.map(function (iv) {
+      var badge = iv.status === '停用'
+        ? '<span class="badge red">停用</span>' : '<span class="badge green">啟用</span>';
+      return '<tr><td class="name">' + esc(iv.code || '—') + '</td>' +
+        '<td class="name">' + esc(iv.name) + '</td>' +
+        '<td>' + esc(iv.level || '—') + '</td>' +
+        '<td>' + esc(iv.performance || '—') + '</td>' +
+        '<td>' + esc(iv.quality || '—') + '</td>' +
+        '<td>' + esc(iv.openEnded || '—') + '</td>' +
+        '<td>' + esc(iv.language || '—') + '</td>' +
+        '<td style="white-space:normal">' + esc(iv.note || '—') + '</td>' +
+        '<td>' + badge + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+}
+
+function exportStatusCsv() {
+  var rows = [['訪編', '姓名', '等級', '績效', '品質', '開放題', '語言', '狀況', '狀態']];
+  statusRows().forEach(function (iv) {
+    rows.push([iv.code, iv.name, iv.level, iv.performance, iv.quality,
+      iv.openEnded, iv.language, iv.note, iv.status]);
+  });
+  downloadCsv('訪員狀態表' + (state.reportStatusLevel ? '_' + state.reportStatusLevel : '') + '.csv', rows);
+}
+
 /* ================= 管理員：系統設定 ================= */
 function renderSettingsPage() {
   $('pageContent').innerHTML =
@@ -1424,7 +1764,7 @@ function renderSettingsPage() {
     '<button class="btn block" onclick="addSupervisor()">新增督導</button>' +
     '<div id="supList" style="margin-top:14px"><div class="empty-state">載入中…</div></div></div>' +
     '<div class="card"><h2>停用席次</h2>' +
-    '<p class="hint">停用的席次（如舊主機、故障）不會被開放登記。點選席次切換停用狀態，儲存後生效。</p>' +
+    '<p class="hint">停用的席次（如故障）不會被開放登記。點選席次切換停用狀態，儲存後生效。</p>' +
     '<div id="disabledArea"><div class="empty-state">載入中…</div></div>' +
     '<button class="btn block" onclick="saveDisabled()">儲存停用席次</button></div>' +
     '<div class="card"><h2>操作紀錄</h2>' +

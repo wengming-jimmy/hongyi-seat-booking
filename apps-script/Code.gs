@@ -17,11 +17,16 @@
 var TZ = 'Asia/Taipei';
 var SHIFTS = ['早班', '午班', '晚班'];
 var SEATS = [
-  'A11','A12','A13','A14','A15','A16','A17','A21','A22','A23','A24','A25','A26','A27','A28','A29',
-  'B11','B12','B13','B14','B15','B16','B17','B18','B19','B21','B22','B23','B24','B25','B26','B27','B28','B29',
-  'C11','C12','C13','C14','C15','C16','C17','C18','C19','C21','C22','C23','C24','C25','C26','C27',
-  'D11','D12','D13','D14','D15','D16','D17','D18','D19','D20'
+  'A1','A2','A3','A4','A5','A6',
+  'B1','B2','B3','B4','B5','B6',
+  'C1','C2','C3','C4','C5','C6',
+  'D1','D2','D3','D4','D5','D6',
+  'E1','E2','E3','E4','E5',
+  'F1','F2','F3','F4',
+  'G1','G2','G3','G4',
+  'H1','H2','H3','H4'
 ];
+var DEFAULT_SHIFT_TIMES = { '早班': '10:00-12:00', '午班': '13:00-17:00', '晚班': '18:00-22:00' };
 var SHEET = {
   settings: '設定',
   supervisors: '督導',
@@ -36,7 +41,7 @@ var SESSION_DAYS = 7;
 /* ============ 入口 ============ */
 
 function doGet() {
-  return jsonOut({ ok: true, message: '電訪區席次登記系統 API 運作中' });
+  return jsonOut({ ok: true, message: '電訪區席次登記系統 API 運作中', version: '2026-12-31-seats41-reports' });
 }
 
 function doPost(e) {
@@ -99,6 +104,8 @@ function dispatch(action, token, data) {
     case 'adminCancel': return adminCancel(user, data);
     case 'setCheckinStatus': return setCheckinStatus(user, data);
     case 'stats': return stats(data);
+    case 'weeklySchedule': return weeklySchedule(data);
+    case 'payrollReport': return payrollReport(data);
     case 'getSettings': return { ok: true, settings: settingsData() };
     case 'saveSettings': return saveSettings(user, data);
     case 'getDisabledSeats': return { ok: true, disabled: disabledSeatList() };
@@ -195,6 +202,12 @@ function dateTimeOf(dateString, hhmm) {
 
 function normalizePhone(v) {
   return String(v === null || v === undefined ? '' : v).replace(/[\s\-()]/g, '');
+}
+
+function numVal(v) {
+  if (v === '' || v === null || v === undefined) return 0;
+  var n = parseFloat(String(v).replace(/[,\s]/g, ''));
+  return isNaN(n) ? 0 : n;
 }
 
 function sha256(text) {
@@ -450,15 +463,33 @@ function findInterviewer(account) {
 function interviewerLogin(data) {
   requireFields(data, ['account', 'password']);
   var row = findInterviewer(data.account);
-  if (!row || normalizePhone(row['手機']) !== normalizePhone(data.password)) {
-    throw new Error('帳號或密碼（手機號碼）錯誤');
+  if (!row) {
+    // 相容：帳號欄與姓名不同時，也可用姓名登入
+    var rows = readTable(SHEET.interviewers);
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i]['姓名'] || '').trim() === String(data.account).trim()) { row = rows[i]; break; }
+    }
+  }
+  var passwordOk = false;
+  if (row) {
+    var stored = row['密碼'];
+    if (stored !== '' && stored !== null && stored !== undefined && String(stored).trim() !== '') {
+      passwordOk = String(stored).trim() === String(data.password).trim();
+    } else {
+      // 舊資料相容：密碼欄空時以手機號碼比對
+      passwordOk = normalizePhone(row['手機']) === normalizePhone(data.password) &&
+        normalizePhone(data.password) !== '';
+    }
+  }
+  if (!row || !passwordOk) {
+    throw new Error('帳號或密碼錯誤（帳號請輸入姓名，密碼預設 1234）');
   }
   if (String(row['狀態'] || '啟用').trim() === '停用') {
     throw new Error('此帳號已停用，請聯絡督導');
   }
   var user = {
     role: 'interviewer',
-    account: String(row['帳號']).trim(),
+    account: String(row['帳號'] || row['姓名'] || '').trim(),
     name: String(row['姓名'] || '').trim()
   };
   return { ok: true, token: createSession(user), user: user, config: configData() };
@@ -848,7 +879,18 @@ function interviewerToObj(r) {
   return {
     account: String(r['帳號'] || '').trim(),
     name: String(r['姓名'] || '').trim(),
+    password: r['密碼'] === null || r['密碼'] === undefined ? '' : String(r['密碼']).trim(),
     phone: normalizePhone(r['手機']),
+    code: r['訪編'] === null || r['訪編'] === undefined ? '' : String(r['訪編']).trim(),
+    level: String(r['等級'] || '').trim(),
+    rateWeekday: numVal(r['時薪平']),
+    rateHoliday: numVal(r['時薪假']),
+    expected: r['應排'] === '' || r['應排'] === null || r['應排'] === undefined ? '' : numVal(r['應排']),
+    language: String(r['語言'] || '').trim(),
+    performance: String(r['績效'] || '').trim(),
+    quality: String(r['品質'] || '').trim(),
+    openEnded: String(r['開放題'] || '').trim(),
+    note: String(r['狀況'] || '').trim(),
     status: String(r['狀態'] || '啟用').trim() || '啟用',
     createdAt: r['建立時間'] instanceof Date
       ? Utilities.formatDate(r['建立時間'], TZ, 'yyyy-MM-dd HH:mm:ss')
@@ -856,20 +898,51 @@ function interviewerToObj(r) {
   };
 }
 
+function sortInterviewers(list) {
+  return list.sort(function (a, b) {
+    var ca = a.code || '', cb = b.code || '';
+    if (ca && cb && ca !== cb) return ca < cb ? -1 : 1;
+    if (ca && !cb) return -1;
+    if (!ca && cb) return 1;
+    return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+  });
+}
+
 function listInterviewers() {
-  var list = readTable(SHEET.interviewers).map(interviewerToObj)
-    .sort(function (a, b) { return a.account < b.account ? -1 : 1; });
+  var list = sortInterviewers(readTable(SHEET.interviewers).map(interviewerToObj));
   return { ok: true, interviewers: list };
 }
 
+/** 訪員列值（欄位順序與試算表「訪員」一致） */
+function interviewerRowValues(data, account) {
+  return [
+    account,
+    String(data.name || '').trim(),
+    data.password === undefined || data.password === null || String(data.password).trim() === ''
+      ? '1234' : String(data.password).trim(),
+    normalizePhone(data.phone || ''),
+    data.code === undefined || data.code === null ? '' : String(data.code).trim(),
+    String(data.level || '').trim(),
+    data.rateWeekday === undefined || data.rateWeekday === '' ? '' : numVal(data.rateWeekday),
+    data.rateHoliday === undefined || data.rateHoliday === '' ? '' : numVal(data.rateHoliday),
+    data.expected === undefined || data.expected === '' ? '' : numVal(data.expected),
+    String(data.language || '').trim(),
+    String(data.performance || '').trim(),
+    String(data.quality || '').trim(),
+    String(data.openEnded || '').trim(),
+    String(data.note || '').trim(),
+    '啟用',
+    nowStr()
+  ];
+}
+
 function addInterviewer(user, data) {
-  requireFields(data, ['name', 'account', 'phone']);
-  var account = String(data.account).trim();
+  requireFields(data, ['name']);
+  var name = String(data.name).trim();
+  var account = data.account ? String(data.account).trim() : name;
   if (findInterviewer(account)) throw new Error('帳號 ' + account + ' 已存在');
-  appendRow(SHEET.interviewers, [
-    account, String(data.name).trim(), normalizePhone(data.phone), '啟用', nowStr()
-  ]);
-  logAudit(user.account, '新增訪員', data.name + '（' + account + '）');
+  appendRow(SHEET.interviewers, interviewerRowValues(data, account));
+  logAudit(user.account, '新增訪員', name + '（' + account + '）');
   return { ok: true };
 }
 
@@ -881,15 +954,32 @@ function updateInterviewer(user, data) {
   if (newAccount !== String(row['帳號']).trim() && findInterviewer(newAccount)) {
     throw new Error('帳號 ' + newAccount + ' 已存在');
   }
-  if (data.name !== undefined) setCell(SHEET.interviewers, row._row, 2, String(data.name).trim());
-  if (data.phone !== undefined) setCell(SHEET.interviewers, row._row, 3, normalizePhone(data.phone));
-  if (data.status !== undefined) {
-    if (['啟用', '停用'].indexOf(data.status) < 0) throw new Error('狀態錯誤');
-    setCell(SHEET.interviewers, row._row, 4, data.status);
+  if (data.status !== undefined && ['啟用', '停用'].indexOf(data.status) < 0) {
+    throw new Error('狀態錯誤');
   }
+  // 欄位：1帳號 2姓名 3密碼 4手機 5訪編 6等級 7時薪平 8時薪假 9應排
+  //       10語言 11績效 12品質 13開放題 14狀況 15狀態 16建立時間
+  var colMap = [
+    ['name', 2, function (v) { return String(v).trim(); }],
+    ['password', 3, function (v) { return String(v).trim(); }],
+    ['phone', 4, function (v) { return normalizePhone(v); }],
+    ['code', 5, function (v) { return String(v).trim(); }],
+    ['level', 6, function (v) { return String(v).trim(); }],
+    ['rateWeekday', 7, function (v) { return v === '' ? '' : numVal(v); }],
+    ['rateHoliday', 8, function (v) { return v === '' ? '' : numVal(v); }],
+    ['expected', 9, function (v) { return v === '' ? '' : numVal(v); }],
+    ['language', 10, function (v) { return String(v).trim(); }],
+    ['performance', 11, function (v) { return String(v).trim(); }],
+    ['quality', 12, function (v) { return String(v).trim(); }],
+    ['openEnded', 13, function (v) { return String(v).trim(); }],
+    ['note', 14, function (v) { return String(v).trim(); }],
+    ['status', 15, function (v) { return v; }]
+  ];
+  colMap.forEach(function (m) {
+    if (data[m[0]] !== undefined) setCell(SHEET.interviewers, row._row, m[1], m[2](data[m[0]]));
+  });
   if (newAccount !== String(row['帳號']).trim()) {
     setCell(SHEET.interviewers, row._row, 1, newAccount);
-    // 同步更新既有登記的訪員帳號
     bookingRows().forEach(function (r) {
       if (String(r['訪員帳號']).trim() === String(row['帳號']).trim()) {
         setCell(SHEET.bookings, r._row, 5, newAccount);
@@ -910,7 +1000,11 @@ function deleteInterviewer(user, data) {
   return { ok: true };
 }
 
-/** 批次匯入：每行「姓名,帳號,手機」（逗號或 Tab 分隔） */
+/**
+ * 批次匯入：每行一位，格式「姓名,密碼,訪編,等級」
+ * 密碼/訪編/等級可省略（只寫姓名也可以），密碼省略預設 1234，帳號＝姓名。
+ * 逗號或 Tab 分隔；標題列（姓名…）自動跳過。
+ */
 function importInterviewers(user, data) {
   requireFields(data, ['text']);
   var lines = String(data.text).split(/\r?\n/);
@@ -923,17 +1017,23 @@ function importInterviewers(user, data) {
     var trimmed = line.trim();
     if (!trimmed) return;
     var parts = trimmed.split(/[,\t，]/).map(function (p) { return p.trim(); });
-    if (parts.length < 3 || !parts[0] || !parts[1] || !parts[2]) {
+    if (parts[0] === '姓名') return; // 標題列
+    var name = parts[0];
+    if (!name) {
       skipped.push('第 ' + (idx + 1) + ' 行格式錯誤：' + trimmed);
       return;
     }
-    var name = parts[0], account = parts[1], phone = normalizePhone(parts[2]);
-    if (existing[account]) {
-      skipped.push('帳號 ' + account + ' 已存在，跳過');
+    if (existing[name]) {
+      skipped.push('帳號 ' + name + ' 已存在，跳過');
       return;
     }
-    appendRow(SHEET.interviewers, [account, name, phone, '啟用', nowStr()]);
-    existing[account] = true;
+    appendRow(SHEET.interviewers, interviewerRowValues({
+      name: name,
+      password: parts[1] || '1234',
+      code: parts[2] || '',
+      level: parts[3] || ''
+    }, name));
+    existing[name] = true;
     added++;
   });
   logAudit(user.account, '批次匯入訪員', '新增 ' + added + ' 人，跳過 ' + skipped.length + ' 筆');
@@ -1090,6 +1190,8 @@ function stats(data) {
   readTable(SHEET.interviewers).forEach(function (r) {
     var account = String(r['帳號']).trim();
     byAccount[account] = blankStat(account, String(r['姓名'] || '').trim());
+    byAccount[account].code = r['訪編'] === null || r['訪編'] === undefined ? '' : String(r['訪編']).trim();
+    byAccount[account].level = String(r['等級'] || '').trim();
   });
   bookingRows().forEach(function (r) {
     var d = dateStr(r['日期']);
@@ -1122,10 +1224,155 @@ function stats(data) {
 
 function blankStat(account, name) {
   return {
-    account: account, name: name, booked: 0, attended: 0, late: 0,
+    account: account, name: name, code: '', level: '', booked: 0, attended: 0, late: 0,
     absent: 0, leave: 0, hours: 0, attendanceRate: null,
     byShift: { '早班': 0, '午班': 0, '晚班': 0 }
   };
+}
+
+
+/* ---- 報表：週排班表 / 薪資成本 ---- */
+
+function isWeekend(dateString) {
+  var p = dateString.split('-');
+  var dow = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay();
+  return dow === 0 || dow === 6;
+}
+
+function effectiveShiftTimes() {
+  var times = shiftTimesOf(getSettingsMap());
+  SHIFTS.forEach(function (shift) {
+    if (!times[shift]) times[shift] = DEFAULT_SHIFT_TIMES[shift];
+  });
+  return times;
+}
+
+/**
+ * 週排班表 data: { startDate: 'yyyy-MM-dd' }（往後 7 天）
+ * 回傳每位訪員每天三班的登記席次、列總計、應排與差異，及每班欄總計。
+ */
+function weeklySchedule(data) {
+  var startDate = String(data.startDate || data.date || todayStr());
+  if (!validDate(startDate)) throw new Error('起始日期格式錯誤');
+  var dates = [];
+  for (var i = 0; i < 7; i++) dates.push(addDays(startDate, i));
+  var inWeek = {};
+  dates.forEach(function (d) { inWeek[d] = true; });
+
+  var people = {};
+  var order = [];
+  sortInterviewers(readTable(SHEET.interviewers).map(interviewerToObj)).forEach(function (iv) {
+    people[iv.account] = {
+      account: iv.account, name: iv.name, code: iv.code, level: iv.level,
+      expected: iv.expected, cells: {}, total: 0
+    };
+    order.push(iv.account);
+  });
+  var totals = {};
+  dates.forEach(function (d) {
+    totals[d] = { '早班': 0, '午班': 0, '晚班': 0 };
+  });
+  bookingRows().forEach(function (r) {
+    var d = dateStr(r['日期']);
+    if (!inWeek[d]) return;
+    var shift = String(r['班別']).trim();
+    if (!validShift(shift)) return;
+    var account = String(r['訪員帳號']).trim();
+    if (!people[account]) {
+      people[account] = {
+        account: account, name: String(r['訪員姓名'] || '').trim(),
+        code: '', level: '', expected: '', cells: {}, total: 0
+      };
+      order.push(account);
+    }
+    if (!people[account].cells[d]) people[account].cells[d] = {};
+    people[account].cells[d][shift] = String(r['席次'] || '').trim();
+    people[account].total++;
+    totals[d][shift]++;
+  });
+  var rows = order.map(function (account) {
+    var person = people[account];
+    person.diff = person.expected === '' || person.expected === null || person.expected === undefined
+      ? null : person.total - numVal(person.expected);
+    return person;
+  });
+  return {
+    ok: true, startDate: startDate, endDate: dates[6],
+    dates: dates, shifts: SHIFTS, rows: rows, totals: totals
+  };
+}
+
+/**
+ * 薪資成本報表 data: { month: 'yyyy-MM' }
+ * 以到班簽到（已簽到/遲到）班次計薪；平日/假日（週六日）分開，
+ * 時數依班別時間（未設定用預設早10-12、午13-17、晚18-22），
+ * 金額＝時數 × 該訪員時薪平/時薪假。未簽到不計薪，未到另列。
+ */
+function payrollReport(data) {
+  var month = String(data.month || todayStr().slice(0, 7));
+  if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('月份格式錯誤');
+  var times = effectiveShiftTimes();
+  var people = {};
+  var order = [];
+  sortInterviewers(readTable(SHEET.interviewers).map(interviewerToObj)).forEach(function (iv) {
+    people[iv.account] = {
+      account: iv.account, name: iv.name, code: iv.code, level: iv.level,
+      rateWeekday: iv.rateWeekday, rateHoliday: iv.rateHoliday,
+      weekdayShifts: 0, weekdayHours: 0, weekdayPay: 0,
+      holidayShifts: 0, holidayHours: 0, holidayPay: 0,
+      booked: 0, attended: 0, absent: 0, leave: 0, totalPay: 0
+    };
+    order.push(iv.account);
+  });
+  bookingRows().forEach(function (r) {
+    var d = dateStr(r['日期']);
+    if (d.slice(0, 7) !== month) return;
+    var account = String(r['訪員帳號']).trim();
+    if (!people[account]) {
+      people[account] = {
+        account: account, name: String(r['訪員姓名'] || '').trim(), code: '', level: '',
+        rateWeekday: 0, rateHoliday: 0,
+        weekdayShifts: 0, weekdayHours: 0, weekdayPay: 0,
+        holidayShifts: 0, holidayHours: 0, holidayPay: 0,
+        booked: 0, attended: 0, absent: 0, leave: 0, totalPay: 0
+      };
+      order.push(account);
+    }
+    var person = people[account];
+    var shift = String(r['班別']).trim();
+    var status = String(r['簽到狀態'] || '未簽到').trim();
+    person.booked++;
+    if (status === '已簽到' || status === '遲到') {
+      person.attended++;
+      var hours = shiftHours(times[shift]);
+      if (isWeekend(d)) {
+        person.holidayShifts++;
+        person.holidayHours += hours;
+        person.holidayPay += hours * person.rateHoliday;
+      } else {
+        person.weekdayShifts++;
+        person.weekdayHours += hours;
+        person.weekdayPay += hours * person.rateWeekday;
+      }
+    } else if (status === '未到') person.absent++;
+    else if (status === '請假') person.leave++;
+  });
+  var grand = { weekdayShifts: 0, weekdayHours: 0, weekdayPay: 0,
+                holidayShifts: 0, holidayHours: 0, holidayPay: 0,
+                booked: 0, attended: 0, absent: 0, leave: 0, totalPay: 0 };
+  var rows = order.map(function (account) {
+    var person = people[account];
+    person.weekdayHours = Math.round(person.weekdayHours * 100) / 100;
+    person.holidayHours = Math.round(person.holidayHours * 100) / 100;
+    person.weekdayPay = Math.round(person.weekdayPay);
+    person.holidayPay = Math.round(person.holidayPay);
+    person.totalPay = person.weekdayPay + person.holidayPay;
+    Object.keys(grand).forEach(function (k) { grand[k] += person[k] || 0; });
+    return person;
+  });
+  grand.weekdayHours = Math.round(grand.weekdayHours * 100) / 100;
+  grand.holidayHours = Math.round(grand.holidayHours * 100) / 100;
+  return { ok: true, month: month, shiftTimes: times, rows: rows, grand: grand };
 }
 
 /* ---- 系統設定 ---- */
